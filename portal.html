@@ -305,18 +305,14 @@ async function cases(){
    <p><b>${esc(x.beneficiary_name)}</b> · ${fdate(x.case_date)} · ${x.status==='open'?'Open':'Closed'}</p><p>${esc(x.details)}</p>
    ${x.target_amount?`<div class="bar" role="img" aria-label="${x.percent}% collected"><i style="width:${x.percent}%"></i></div><p>Collected ${money(x.collected)} of ${money(x.target_amount)} · Remaining ${money(x.remaining)}</p>`:`<p>Collected ${money(x.collected)}</p>`}
    <p><button type="button" class="ghost" data-cl="${esc(x.id)}">Show who contributed</button></p><div id="cl-${esc(x.id)}"></div></div>`).join('')||'<div class="card muted">No welfare cases at the moment.</div>';
-  const byId=Object.fromEntries((data||[]).map(c=>[c.id,c]));
   document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>run(async()=>{
     const id=b.dataset.cl,box=$('cl-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show who contributed';return}
     const r=await db.rpc('case_contribution_list',{p_case_id:id});
     if(r.error){if(r.error.code==='PGRST202'||/case_contribution_list/.test(r.error.message||''))throw new Error('The contribution list is not switched on yet. The administrator needs to finish a one-time database update.');throw r.error}
-    const rows=r.data||[],tot=rows.reduce((a,o)=>a+Number(o.total),0),c=byId[id]||{};
+    const rows=r.data||[],tot=rows.reduce((a,o)=>a+Number(o.total),0);
     const table=`<table><thead><tr><th>No.</th><th>Name</th><th>Amount contributed</th></tr></thead><tbody>${rows.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.contributor)}</td><td style="text-align:right">${money(o.total)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No contributions have been recorded yet.</td></tr>'}</tbody><tfoot><tr><td></td><td><b>Total (${rows.length} contributor${rows.length===1?'':'s'})</b></td><td style="text-align:right"><b>${money(tot)}</b></td></tr></tfoot></table>`;
-    box.innerHTML=`<div class="scroll" style="margin-top:.6rem">${table}</div><p><button type="button" class="ghost" data-pl="${esc(id)}">Print this list</button></p>`;
-    box.querySelector('[data-pl]').onclick=()=>printHtml('Contributions: '+(c.title||''),`<h2 style="margin:0">The Great Kawuor Welfare Group</h2><h3 style="margin:.2rem 0">Welfare case contributions</h3><p><b>${esc(c.title||'')}</b><br>${esc(c.beneficiary_name||'')} · ${fdate(c.case_date)}<br>Printed: ${fdate(new Date().toISOString().slice(0,10))}</p>${table}`);
+    box.innerHTML=`<div class="scroll" style="margin-top:.6rem">${table}</div>`;
     b.textContent='Hide the list'}))}
-function printHtml(title,body){const w=window.open('','_blank');if(!w){say('Please allow pop-ups to print.',true);return}
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:system-ui,sans-serif;padding:1.5rem;color:#000}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:.35rem .6rem;text-align:left}td:last-child,th:last-child{text-align:right}tfoot td{font-weight:700;border-top:2px solid #000}</style></head><body>${body}</body></html>`);w.document.close();w.focus();w.print()}
 
 function account(){
   $('p-account').innerHTML=`<div class="card"><h2>My details</h2><form id="f-me"><label for="a-name">Full name</label><input id="a-name" value="${esc(me.full_name)}" required>
