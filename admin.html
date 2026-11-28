@@ -21,7 +21,7 @@ button,a.btn{font:inherit;font-weight:700;padding:.55rem 1rem;border-radius:.5re
 button.ghost,a.btn.ghost{background:transparent;color:var(--ink)}
 button.sm{padding:.25rem .6rem;font-size:.85rem}button.danger{background:transparent;color:var(--bad);border-color:var(--bad)}
 form button[type=submit]{margin-top:1rem}
-#msg{padding:.8rem 1rem;border-radius:.5rem;margin:1rem 0;font-weight:600;border:1px solid var(--line);background:var(--surface)}
+#msg{position:fixed;top:.8rem;left:50%;transform:translateX(-50%);z-index:1000;width:min(92vw,44rem);box-sizing:border-box;padding:.8rem 1rem;border-radius:.5rem;font-weight:600;border:1px solid var(--line);background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer}
 #msg.bad{color:var(--bad);border-color:var(--bad)}#msg.ok{color:var(--ok);border-color:var(--ok)}
 .tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem}.tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
 .tabs button[aria-selected=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
@@ -96,7 +96,8 @@ const KIND={monthly:'Monthly',registration:'Registration',special:'Special',rere
 const db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey,{auth:{storageKey:'kawuor-admin-session'}});
 let uid=null,members=[],started=false,editPay=null;
 
-function say(t,bad){const m=$('msg');m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t}
+let msgT=null;
+function say(t,bad){const m=$('msg');clearTimeout(msgT);m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t;m.onclick=()=>{m.hidden=true};if(t&&!bad)msgT=setTimeout(()=>{m.hidden=true},9000)}
 function friendly(e){if(e&&e.code==='23503')return 'This case has contributions recorded, so it cannot be deleted. Close it instead.';if(e&&e.code==='23505')return 'That payment message or transaction code has already been recorded.';return (e&&e.message)||'Something went wrong. Please try again.'}
 async function run(fn){try{say('');await fn()}catch(e){say(friendly(e),true)}}
 async function rpc(name,args){const{data,error}=await db.rpc(name,args);if(error)throw error;return data}
@@ -196,8 +197,8 @@ async function payTab(){
    <form id="f-ri"><div class="grid2"><div><label for="ri-m">Member</label><select id="ri-m"></select></div><div><label for="ri-d">Date paid</label><input id="ri-d" type="date" value="${today()}" required></div>
    <div><label for="ri-c1">Mandatory reinstatement amount (KSh)</label><input id="ri-c1" type="number" min="0" step="1"></div>
    <div><label for="ri-c2">Monthly contribution arrears (KSh)</label><input id="ri-c2" type="number" min="0" step="1"></div>
-   <div><label for="ri-fm">Defaulted months</label><input id="ri-fm" type="number" min="0" step="1"></div>
-   <div><label for="ri-c3">Fine (KSh)</label><input id="ri-c3" type="number" min="0" step="1"></div>
+   <div><label for="ri-fm">Defaulted months (decimals allowed, e.g. 11.5)</label><input id="ri-fm" type="number" min="0" step="any" inputmode="decimal"></div>
+   <div><label for="ri-c3">Fine (KSh)</label><input id="ri-c3" type="number" min="0" step="any"></div>
    <div><label for="ri-nm">Upfront months</label><input id="ri-nm" type="number" min="0" step="1"></div>
    <div><label for="ri-c4">Upfront contributions (KSh)</label><input id="ri-c4" type="number" min="0" step="1"></div>
    <div><label for="ri-c5">Previous funeral contributions (KSh)</label><input id="ri-c5" type="number" min="0" step="1"></div>
@@ -243,7 +244,17 @@ async function payTab(){
   if($('f-fix')){$('xc').onclick=()=>{editPay=null;payTab()};const xt=()=>{const c=$('xm').value==='Cash';$('xrw').hidden=c;$('xpw').hidden=c};$('xm').onchange=xt;xt();
     $('f-fix').onsubmit=e=>{e.preventDefault();run(async()=>{const cash=$('xm').value==='Cash',msg=$('xp').value.trim();
       if(!cash&&!$('xr').value.trim())throw new Error('Enter the transaction code.');
-      await rpc('admin_edit_payment',{p_id:editPay.id,p_amount:+$('xa').value,p_paid_on:$('xd').value,p_method:$('xm').value,p_reference:cash?null:$('xr').value.trim(),p_reason:$('xn').value.trim(),p_period_year:$('xk').value==='monthly'&&$('xy').value?+$('xy').value:null,p_kind:$('xk').value,p_member_id:$('xmem').value||null,p_message_text:cash||!msg?null:msg});
+      const nw={amount:+$('xa').value,paid_on:$('xd').value,method:$('xm').value,reference:cash?null:$('xr').value.trim(),kind:$('xk').value,year:$('xk').value==='monthly'&&$('xy').value?+$('xy').value:null,member:$('xmem').value||null};
+      const norm=s=>String(s||'').toLowerCase().replace('-','');
+      if(nw.amount===Number(editPay.amount)&&nw.paid_on===String(editPay.paid_on).slice(0,10)&&nw.kind===editPay.kind&&norm(nw.method)===norm(editPay.method)&&(nw.reference||'')===(cash?'':(editPay.reference||''))&&!nw.member&&(nw.year||null)===(editPay.period_year||null)&&msg===(editPay.message_text||''))
+        throw new Error('Nothing was changed. Change the amount, date, method, code, type, year or member first, then save.');
+      await rpc('admin_edit_payment',{p_id:editPay.id,p_amount:nw.amount,p_paid_on:nw.paid_on,p_method:nw.method,p_reference:nw.reference,p_reason:$('xn').value.trim(),p_period_year:nw.year,p_kind:nw.kind,p_member_id:nw.member,p_message_text:cash||!msg?null:msg});
+      // Confirm the database really holds the new details (it can report success without applying a change).
+      const mid=nw.member||editPay.member_id;
+      let ck=db.from('v_admin_payments').select('id',{count:'exact',head:true}).in('status',['pending','approved']).eq('amount',nw.amount).eq('paid_on',nw.paid_on).eq('kind',nw.kind);
+      if(mid)ck=ck.eq('member_id',mid);if(nw.reference)ck=ck.eq('reference',nw.reference);
+      const cr=await ck;if(cr.error)throw cr.error;
+      if(!cr.count)throw new Error('The database did not apply this correction: the payment still shows its old details. This usually means a permission rule or the admin_edit_payment function in Supabase is blocking it. Nothing was changed.');
       say('Payment updated. The earlier version stays in the history.');editPay=null;await refresh()})}}}
 
 async function watch(){
@@ -475,11 +486,18 @@ async function profile(id){
   document.querySelectorAll('[data-mn]').forEach(b=>b.onclick=()=>run(async()=>{
     const n=prompt('New membership number (for example KA012 or KARE003):',b.dataset.v);if(!n||n.trim().toUpperCase()===b.dataset.v)return;
     const why=prompt('Reason for changing the number:');if(!why)return;
-    await rpc('admin_set_membership_number',{p_membership_id:b.dataset.mn,p_number:n,p_reason:why});say('Membership number changed.');await membersTab();await profile(id)}));
+    await rpc('admin_set_membership_number',{p_membership_id:b.dataset.mn,p_number:n.trim(),p_reason:why});
+    const ck=await db.from('memberships').select('number').eq('id',b.dataset.mn).single();if(ck.error)throw ck.error;
+    if(String(ck.data.number).trim().toUpperCase()!==n.trim().toUpperCase())throw new Error(`The database did not change the membership number (it is still ${ck.data.number}). This usually means a permission rule or the admin_set_membership_number function in Supabase is blocking it.`);
+    say(`Membership number changed to ${ck.data.number}.`);await membersTab();await profile(id)}));
   document.querySelectorAll('[data-mj]').forEach(b=>b.onclick=()=>run(async()=>{
-    const d=prompt(`New joining date (YYYY-MM-DD). Current date: ${b.dataset.v}`,b.dataset.v);if(!d||d===b.dataset.v)return;
+    const d0=prompt(`New joining date (YYYY-MM-DD). Current date: ${b.dataset.v}`,b.dataset.v),d=(d0||'').trim();if(!d||d===b.dataset.v)return;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||isNaN(new Date(d+'T00:00:00')))throw new Error('Type the date like 2024-03-15 (year-month-day).');
     const why=prompt('Reason for changing the joining date:');if(!why)return;
-    await rpc('admin_set_joined_on',{p_membership_id:b.dataset.mj,p_new_date:d,p_reason:why});say('Joining date changed and the contribution months were rebuilt.');await membersTab();await profile(id)}));
+    await rpc('admin_set_joined_on',{p_membership_id:b.dataset.mj,p_new_date:d,p_reason:why});
+    const ck=await db.from('memberships').select('joined_on').eq('id',b.dataset.mj).single();if(ck.error)throw ck.error;
+    if(String(ck.data.joined_on).slice(0,10)!==d)throw new Error(`The database did not change the joining date (it is still ${String(ck.data.joined_on).slice(0,10)}). This usually means a permission rule or the admin_set_joined_on function in Supabase is blocking it.`);
+    say('Joining date changed and the contribution months were rebuilt.');await membersTab();await profile(id)}));
   $('f-prof').onsubmit=e=>{e.preventDefault();run(async()=>{const w=await db.from('members').update({full_name:$('pn').value.trim(),phone:$('pp').value.trim()}).eq('id',id);if(w.error)throw w.error;if(($('pi').value||'').trim()!==(m.national_id||''))await rpc('admin_set_national_id',{p_member_id:id,p_id:$('pi').value});say('Details saved.');await membersTab();await profile(id)})}}
 
 const RT={reinstatement_mandatory:'Reinstatement: mandatory amount',reinstatement_fine:'Reinstatement: fine per defaulted month',reregistration_fee:'Re-registration / fresh registration fee',monthly:'Monthly contribution',registration:'Registration fee',bereavement_parent_or_elder:'Bereavement: elderly member or parent',bereavement_child:'Bereavement: member’s child'};
@@ -697,7 +715,7 @@ async function ofTab(){
 function riInit(rates,months){
   const rateOn=(t,d)=>{const r=rates.filter(x=>x.rate_type===t&&x.effective_from<=d).sort((a,b)=>a.effective_from<b.effective_from?1:-1)[0];return r?Number(r.amount):0};
   $('ri-m').innerHTML='<option value="">Choose member</option>'+members.map(m=>`<option value="${esc(m.member_id)}">${esc(m.full_name)}${m.number?' ('+esc(m.number)+')':''}${m.status&&m.status!=='active'?' · '+esc(m.status):''}</option>`).join('');
-  const dirty=new Set(),val=id=>+($(id).value)||0,set=(id,v)=>{if(!dirty.has(id))$(id).value=v},d0=()=>$('ri-d').value||today();
+  const dirty=new Set(),val=id=>+($(id).value)||0,set=(id,v)=>{if(!dirty.has(id))$(id).value=Math.round(Number(v)*100)/100},d0=()=>$('ri-d').value||today();
   function total(){const t=['ri-c1','ri-c2','ri-c3','ri-c4','ri-c5','ri-c6'].reduce((a,i)=>a+val(i),0),pm=$('ri-md').value==='Cash'?null:parseMsg($('ri-p').value);
     $('ri-t').innerHTML=`<b>Total: ${money(t)}</b>${pm&&pm.amount?` · the message shows ${money(pm.amount)} ${pm.amount===t?'✓':'✗ it must equal the total'}`:''}`;return t}
   function auto(){const d=d0(),m=members.find(x=>x.member_id===$('ri-m').value);
