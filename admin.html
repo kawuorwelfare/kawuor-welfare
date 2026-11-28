@@ -194,6 +194,7 @@ async function payTab(){
    <div id="rpw" style="grid-column:1/-1"><label for="rp">Payment message</label><textarea id="rp" rows="3" placeholder="Paste the whole M-Pesa or bank message here"></textarea><span id="rp-r" class="muted"></span></div><div id="rrw" hidden><label for="rr">Transaction code (only if it could not be read)</label><input id="rr"></div><div id="rcw" hidden><label for="rc">Welfare case (optional)</label><select id="rc"><option value="">General contribution</option>${cs.map(c=>`<option value="${esc(c.id)}">${esc(c.title)} (${esc(c.beneficiary_name)})</option>`).join('')}</select></div></div><button type="submit">Record payment</button></form></div>
    <div class="card"><h2>Reinstatement and support (in case of adversity)</h2>
    <p class="muted">Separate from re-registration. Choose the member, then fill in what was paid. The boxes fill in by themselves from the member's record and the rates for the date paid, and you can change any of them, so older cases can be entered exactly as they happened. After saving you can print a receipt.</p>
+   <p class="muted"><b>One payment, counted once.</b> The monthly arrears and the upfront months are placed on the member’s contribution months automatically (oldest unpaid month first), and the whole amount is counted once in income. Do not also record them as monthly payments.</p>
    <form id="f-ri"><div class="grid2"><div><label for="ri-m">Member</label><select id="ri-m"></select></div><div><label for="ri-d">Date paid</label><input id="ri-d" type="date" value="${today()}" required></div>
    <div><label for="ri-c1">Mandatory reinstatement amount (KSh)</label><input id="ri-c1" type="number" min="0" step="1"></div>
    <div><label for="ri-c2">Monthly contribution arrears (KSh)</label><input id="ri-c2" type="number" min="0" step="1"></div>
@@ -362,6 +363,8 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 const curM=()=>today().slice(0,7)+'-01',fmtM=d=>MON[+d.slice(5,7)-1]+' '+d.slice(0,4);
 async function fetchAll(make){let out=[],from=0;for(;;){const{data,error}=await make().range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
 const sum=(rows,i)=>rows.reduce((a,r)=>a+Number(r[i]||0),0);
+const RIK=[['mandatory','Mandatory reinstatement amount'],['arrears','Monthly arrears (placed on the member’s unpaid months)'],['fine','Fine for defaulted months'],['nine','Upfront months (placed on the member’s next months)'],['funeral','Previous funeral contributions'],['fresh','Fresh registration fee']];
+function reinstParts(rows){const t={total:0,other:0};RIK.forEach(([k])=>{t[k]=0});rows.forEach(r=>{const b=r.breakdown||{};let s=0;RIK.forEach(([k])=>{const v=Number(b[k])||0;t[k]+=v;s+=v});const a=Number(r.amount)||0;t.total+=a;t.other+=a-s});t.other=Math.round(t.other*100)/100;return t}
 const grp=(rows,fn)=>{const m=new Map();rows.forEach(r=>{if(!m.has(r.membership_id))m.set(r.membership_id,{number:r.number,name:r.full_name,months:0,a:0,b:0,c:0,d:0});fn(m.get(r.membership_id),r)});return[...m.values()].sort((x,y)=>String(x.number).localeCompare(String(y.number)))};
 const monthsQ=(f,fromP,toP)=>()=>{let b=db.from('v_report_months').select('*').order('period').order('membership_id');if(fromP)b=b.gte('period',fromP);if(toP)b=b.lte('period',toP);if(f.member)b=b.eq('member_id',f.member);return b};
 const payQ=(f,kind)=>()=>{let b=db.from('v_admin_payments').select('*').eq('kind',kind).eq('status','approved').gte('paid_on',f.from).lte('paid_on',f.to).order('paid_on').order('id');if(f.member)b=b.eq('member_id',f.member);return b};
@@ -391,8 +394,9 @@ const REP={
   const rows=(await fetchAll(payQ(f,'registration'))).map(r=>[r.paid_on,r.who,r.number||'',r.amount,r.method,r.reference]);
   return{cols:[['Date','d'],['Member'],['Number'],['Amount','m'],['Method'],['Code']],rows,totals:['Total',null,null,sum(rows,3),null,null],desc:range(f)}}},
  reinst:{t:'Reinstatement and support payments',u:'From and to dates, member (optional)',run:async f=>{
-  const rows=(await fetchAll(payQ(f,'reinstatement'))).map(r=>[r.paid_on,r.who,r.number||'',r.amount,r.method,r.reference]);
-  return{cols:[['Date','d'],['Member'],['Number'],['Amount','m'],['Method'],['Code']],rows,totals:['Total',null,null,sum(rows,3),null,null],desc:range(f)}}},
+  const d=await fetchAll(payQ(f,'reinstatement'));
+  const rows=d.map(r=>{const b=r.breakdown||{},g=k=>Number(b[k])||0,it=RIK.reduce((a,[k])=>a+g(k),0);return[r.paid_on,r.who,g('mandatory'),g('arrears'),g('fine'),g('nine'),g('funeral'),g('fresh'),Math.round((Number(r.amount)-it)*100)/100,Number(r.amount),r.method,r.reference||'']});
+  return{cols:[['Date','d'],['Member'],['Mandatory','m'],['Arrears','m'],['Fine','m'],['Upfront months','m'],['Funeral','m'],['Fresh reg.','m'],['Not itemised','m'],['Total received','m'],['Method'],['Code']],rows,totals:['Total',null,sum(rows,2),sum(rows,3),sum(rows,4),sum(rows,5),sum(rows,6),sum(rows,7),sum(rows,8),sum(rows,9),null,null],desc:range(f)+'. Arrears and upfront months are placed on the member’s contribution months. Each payment is counted once, at its full amount, as income.'}}},
  special:{t:'Special welfare contributions',u:'From and to dates, member (optional)',run:async f=>{
   const cs=await fetchAll(()=>db.from('v_case_progress').select('id,title').order('id')),cm=Object.fromEntries(cs.map(c=>[c.id,c.title]));
   const rows=(await fetchAll(payQ(f,'special'))).map(r=>[r.paid_on,r.who,cm[r.case_id]||'General',r.amount,r.method,r.reference]);
@@ -437,12 +441,21 @@ const REP={
  income:{t:'Income and expenditure',u:'From and to dates',run:async f=>{
   const r=await rpc('admin_income_expenditure',{p_from:f.from,p_to:f.to}),ti=r.income.reduce((a,x)=>a+Number(x.total),0)+(r.other||[]).reduce((a,x)=>a+Number(x.total),0),te=r.expenses.reduce((a,x)=>a+Number(x.total),0);
   const rows=[...r.income.map(x=>['Income',RL[x.kind]||x.kind,x.total]),...(r.other||[]).map(x=>['Other income',OT[x.type]||x.type,x.total]),['Total income','',ti],...r.expenses.map(x=>['Expenditure',x.category,x.total]),['Total expenditure','',te],[ti>=te?'Surplus':'Deficit','',Math.abs(ti-te)]];
-  return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f)+'. Income is approved payments by date paid, plus other income by date received.'}}}
+  // How the reinstatement line is made up. Shown for information only: it is NOT added to the totals again.
+  const ri=await fetchAll(()=>db.from('v_admin_payments').select('amount,breakdown').eq('kind','reinstatement').eq('status','approved').gte('paid_on',f.from).lte('paid_on',f.to).order('id')),pt=reinstParts(ri),rIncome=Number((r.income.find(x=>x.kind==='reinstatement')||{}).total||0);
+  if(ri.length){rows.push(['Reinstatement and support: how the amount above is made up (already counted once above, not added again)','','']);
+    RIK.forEach(([k,l])=>{if(pt[k])rows.push(['',l,pt[k]])});if(pt.other)rows.push(['','Not itemised',pt.other]);
+    rows.push(['','Total reinstatement and support (agrees to the income line above)',pt.total]);
+    if(Math.abs(pt.total-rIncome)>0.005)rows.push(['Check','Difference to investigate',pt.total-rIncome]);
+    const applied=pt.arrears+pt.nine;if(applied)rows.push(['','Of this, placed on members’ months (the monthly contribution reports show these months as paid)',applied])}
+  const cr=Number(r.case_received||0),cd=Number(r.case_disbursed||0);
+  if(cr||cd){rows.push(['Welfare case funds: not income and not expenditure','','']);rows.push(['','Contributions received for welfare cases',cr]);rows.push(['','Paid out to beneficiaries',cd]);rows.push(['','Net held for cases in this period',cr-cd])}
+  return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f)+'. Every payment is counted once: approved payments by date paid, plus other income by date received. Welfare case contributions are held for the cases and are not income.'}}}
 };
 const fm=(c,v)=>v===null||v===undefined||v===''?'':c==='m'?money(v):c==='d'?fdate(v):c==='mo'?fmtM(v):esc(v);
 let lastRep=null;
 function drawRep(k,r){
-  const tr=(cells)=>`<tr${cells[1]==='Total for this case'?' style="font-weight:700;background:rgba(128,128,128,.14)"':''}>${cells.map((v,i)=>`<td${['m','n'].includes(r.cols[i][1])?' style="text-align:right"':''}>${fm(r.cols[i][1],v)}</td>`).join('')}</tr>`;
+  const tr=(cells)=>`<tr${cells[1]==='Total for this case'||/^(Total|Surplus|Deficit|Check|Reinstatement and support: how|Welfare case funds)/.test(String(cells[0]))||String(cells[1]).startsWith('Total reinstatement and support')?' style="font-weight:700;background:rgba(128,128,128,.14)"':''}>${cells.map((v,i)=>`<td${['m','n'].includes(r.cols[i][1])?' style="text-align:right"':''}>${fm(r.cols[i][1],v)}</td>`).join('')}</tr>`;
   $('rout').innerHTML=`<div class="card"><div class="noprint" style="float:right"><button id="rprint" class="ghost sm">Print</button> <button id="rcsv" class="sm">Download CSV</button></div>
    <h2>The Great Kawuor Welfare Group</h2><h3 style="margin:.2rem 0">${esc(REP[k].t)}</h3><p class="muted">${esc(r.desc)} · Generated ${fdate(today())}${r.totals&&k!=='casecontrib'&&k!=='unmet'?` · ${r.rows.length} record${r.rows.length===1?'':'s'}`:''}</p>
    <div class="scroll"><table><thead><tr>${r.cols.map(c=>`<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(tr).join('')||`<tr><td colspan="${r.cols.length}" class="muted">No records for these filters.</td></tr>`}</tbody>${r.totals?`<tfoot>${tr(r.totals).replace(/<td/g,'<td style="font-weight:700"')}</tfoot>`:''}</table></div></div>`;
