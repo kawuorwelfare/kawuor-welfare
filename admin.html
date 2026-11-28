@@ -31,7 +31,7 @@ form button[type=submit]{margin-top:1rem}
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 .tag{padding:.1rem .5rem;border-radius:1rem;border:1px solid var(--line);font-size:.85rem}
 .t-active,.t-approved{color:var(--ok);border-color:var(--ok)}.t-pending,.t-approaching{color:var(--warn);border-color:var(--warn)}.t-deregistered,.t-rejected,.t-reversed,.t-defaulted{color:var(--bad);border-color:var(--bad)}
-.t-open,.t-published{color:var(--ok);border-color:var(--ok)}.t-closed,.t-draft,.t-expired{color:var(--muted)}@media print{header,.tabs,#msg,.noprint,button,#f-prof{display:none!important}body{background:#fff;color:#000}.card{border:0;padding:0}table{border-collapse:collapse;width:100%}th,td{border:1px solid #888;padding:.3rem .5rem;font-size:.85rem}thead{display:table-header-group}tfoot{display:table-footer-group}tr{page-break-inside:avoid}tfoot td{border-top:2px solid #000;font-weight:700}}
+.t-open,.t-published{color:var(--ok);border-color:var(--ok)}.t-closed,.t-draft,.t-expired{color:var(--muted)}@media print{header,.tabs,#msg,.noprint,button,#f-prof{display:none!important}body{background:#fff;color:#000}.card{border:0;padding:0}table{border-collapse:collapse;width:100%}th,td{border:0;border-bottom:1px solid #c8c8c8;padding:.3rem .5rem;font-size:.85rem}th{border-bottom:2px solid #000;text-align:left}thead{display:table-header-group}tfoot{display:table-footer-group}tr{page-break-inside:avoid}tfoot td{border-top:2px solid #000;border-bottom:3px double #000;font-weight:700}.rhd .per,.stamp{color:#000}}
 .muted{color:var(--muted)}header{background:#14452b;color:#fff;border-bottom:4px solid var(--accent)}
 header b{color:#fff}.brand{display:flex;align-items:center;gap:.7rem;text-decoration:none;color:#fff;line-height:1.15}.brand svg{width:2.6rem;height:2.6rem;flex:none}.brand small{display:block;font-weight:400;font-size:.78rem;color:#e6c96d}
 header button.ghost,header a.btn.ghost{color:#fff;border-color:#fff}
@@ -46,6 +46,18 @@ dialog{border:1px solid var(--line);border-radius:1rem;background:var(--surface)
 .ani{width:2.6rem;height:2.6rem;vertical-align:middle}.lv{white-space:nowrap}
 #rcpt{display:none}@media print{body.rcpt-mode header,body.rcpt-mode main,body.rcpt-mode dialog{display:none!important}body.rcpt-mode #rcpt{display:block!important;color:#000;background:#fff}}
 [hidden]{display:none!important}
+
+.rhd{text-align:center;margin:0 0 1.1rem}.rhd img{height:3.4rem;display:block;margin:0 auto .3rem}.rhd .org{font-weight:700;font-size:1.1rem;letter-spacing:.02em}.rhd .ttl{font-weight:700;font-size:.95rem;letter-spacing:.09em;text-transform:uppercase;margin:.25rem 0 .1rem}.rhd .per{font-size:.9rem;color:var(--muted)}
+.rtools{text-align:right;margin-bottom:.5rem}
+.stmt{max-width:44rem;margin:0 auto;font-family:Georgia,'Times New Roman',serif}.stmt table{width:100%;border-collapse:collapse}
+.stmt th,.stmt td{border:0;padding:.2rem 0;font-size:.95rem;font-variant-numeric:tabular-nums;text-align:left}.stmt th.n,.stmt td.n{text-align:right;width:9.5rem;white-space:nowrap}
+.stmt thead th{border-bottom:1px solid currentColor;padding-bottom:.35rem;font-weight:700}
+.stmt tr.sec td{padding-top:1rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}.stmt tr.ln td:first-child{padding-left:1.4rem}
+.stmt tr.tot td,.stmt tr.fin td{font-weight:700}.stmt tr.tot td.n{border-top:1px solid currentColor}.stmt tr.fin td.n{border-top:1px solid currentColor;border-bottom:3px double currentColor}.stmt tr.gap td{padding:.6rem 0}
+.sig{display:flex;gap:1.5rem;margin-top:2.4rem;font-size:.8rem}.sig>div{flex:1}.sig .ln{display:block;border-bottom:1px solid currentColor;height:1.6rem;margin-bottom:.25rem}.stamp{font-size:.75rem;color:var(--muted);margin:1rem 0 0}
+tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
+.rep tfoot td{font-weight:700;border-top:1px solid currentColor}
+@media print{.scroll{overflow:visible!important}.rep table th,.rep table td{font-size:.72rem;padding:.25rem .35rem}.stmt th,.stmt td{padding:.1rem 0;font-size:.85rem}.stmt tr.sec td{padding-top:.6rem}.stmt tr.gap td{padding:.3rem 0}.sig{margin-top:1.6rem;page-break-inside:avoid}.rhd{margin-bottom:.7rem}.rhd img{height:2.8rem}}
 </style>
 </head>
 <body>
@@ -363,7 +375,7 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 const curM=()=>today().slice(0,7)+'-01',fmtM=d=>MON[+d.slice(5,7)-1]+' '+d.slice(0,4);
 async function fetchAll(make){let out=[],from=0;for(;;){const{data,error}=await make().range(from,from+999);if(error)throw error;out=out.concat(data);if(data.length<1000)break;from+=1000}return out}
 const sum=(rows,i)=>rows.reduce((a,r)=>a+Number(r[i]||0),0);
-const RIK=[['mandatory','Mandatory reinstatement amount'],['arrears','Monthly arrears (placed on the member’s unpaid months)'],['fine','Fine for defaulted months'],['nine','Upfront months (placed on the member’s next months)'],['funeral','Previous funeral contributions'],['fresh','Fresh registration fee']];
+const RIK=[['mandatory','Mandatory reinstatement amount'],['arrears','Monthly arrears'],['fine','Fine for defaulted months'],['nine','Upfront months'],['funeral','Previous funeral contributions'],['fresh','Fresh registration fee']];
 function reinstParts(rows){const t={total:0,other:0};RIK.forEach(([k])=>{t[k]=0});rows.forEach(r=>{const b=r.breakdown||{};let s=0;RIK.forEach(([k])=>{const v=Number(b[k])||0;t[k]+=v;s+=v});const a=Number(r.amount)||0;t.total+=a;t.other+=a-s});t.other=Math.round(t.other*100)/100;return t}
 const grp=(rows,fn)=>{const m=new Map();rows.forEach(r=>{if(!m.has(r.membership_id))m.set(r.membership_id,{number:r.number,name:r.full_name,months:0,a:0,b:0,c:0,d:0});fn(m.get(r.membership_id),r)});return[...m.values()].sort((x,y)=>String(x.number).localeCompare(String(y.number)))};
 const monthsQ=(f,fromP,toP)=>()=>{let b=db.from('v_report_months').select('*').order('period').order('membership_id');if(fromP)b=b.gte('period',fromP);if(toP)b=b.lte('period',toP);if(f.member)b=b.eq('member_id',f.member);return b};
@@ -396,7 +408,7 @@ const REP={
  reinst:{t:'Reinstatement and support payments',u:'From and to dates, member (optional)',run:async f=>{
   const d=await fetchAll(payQ(f,'reinstatement'));
   const rows=d.map(r=>{const b=r.breakdown||{},g=k=>Number(b[k])||0,it=RIK.reduce((a,[k])=>a+g(k),0);return[r.paid_on,r.who,g('mandatory'),g('arrears'),g('fine'),g('nine'),g('funeral'),g('fresh'),Math.round((Number(r.amount)-it)*100)/100,Number(r.amount),r.method,r.reference||'']});
-  return{cols:[['Date','d'],['Member'],['Mandatory','m'],['Arrears','m'],['Fine','m'],['Upfront months','m'],['Funeral','m'],['Fresh reg.','m'],['Not itemised','m'],['Total received','m'],['Method'],['Code']],rows,totals:['Total',null,sum(rows,2),sum(rows,3),sum(rows,4),sum(rows,5),sum(rows,6),sum(rows,7),sum(rows,8),sum(rows,9),null,null],desc:range(f)+'. Arrears and upfront months are placed on the member’s contribution months. Each payment is counted once, at its full amount, as income.'}}},
+  return{cols:[['Date','d'],['Member'],['Mandatory','m'],['Arrears','m'],['Fine','m'],['Upfront months','m'],['Funeral','m'],['Fresh reg.','m'],['Not itemised','m'],['Total received','m'],['Method'],['Code']],rows,totals:['Total',null,sum(rows,2),sum(rows,3),sum(rows,4),sum(rows,5),sum(rows,6),sum(rows,7),sum(rows,8),sum(rows,9),null,null],desc:range(f)}}},
  special:{t:'Special welfare contributions',u:'From and to dates, member (optional)',run:async f=>{
   const cs=await fetchAll(()=>db.from('v_case_progress').select('id,title').order('id')),cm=Object.fromEntries(cs.map(c=>[c.id,c.title]));
   const rows=(await fetchAll(payQ(f,'special'))).map(r=>[r.paid_on,r.who,cm[r.case_id]||'General',r.amount,r.method,r.reference]);
@@ -412,7 +424,7 @@ const REP={
     const list=[...m.values()].sort((x,y)=>String(x.who).localeCompare(String(y.who))),sub=list.reduce((a,o)=>a+o.a,0),label=`${c.title} (${c.beneficiary_name}, ${fdate(c.case_date)})`;
     list.forEach(o=>rows.push([label,o.who,o.a]));if(!list.length)rows.push([label,'No contributions recorded',0]);
     rows.push(['','Total for this case',sub]);grand+=sub;n+=list.length}
-  return{cols:[['Welfare case'],['Contributor'],['Amount','m']],rows,totals:['Grand total ('+n+' contribution'+(n===1?'':'s')+')',null,grand],desc:range(f)+'. Approved contributions only.'}}},
+  return{cols:[['Welfare case'],['Contributor'],['Amount','m']],rows,totals:['Grand total ('+n+' contribution'+(n===1?'':'s')+')',null,grand],desc:range(f)}}},
  unmet:{t:'Unmet case targets',u:'From and to dates (case date), member (optional)',run:async f=>{
   const[cs,wk,rt,ms,pay]=await Promise.all([
    fetchAll(()=>db.from('v_case_progress').select('id,title,beneficiary_name,case_date,case_type').gte('case_date',f.from).lte('case_date',f.to).order('case_date').order('id')),
@@ -431,37 +443,49 @@ const REP={
     short.forEach(o=>rows.push([label,o.name,o.num,req,o.p,req-o.p]));
     if(short.length){const sp=short.reduce((a,o)=>a+o.p,0),sr=req*short.length;rows.push(['','Total for this case','',sr,sp,sr-sp]);gReq+=sr;gPaid+=sp;gShort+=sr-sp;nMem+=short.length}
     else rows.push([label,'Everyone met the target','',null,null,null])}
-  return{cols:[['Welfare case'],['Member'],['No.'],['Target','m'],['Contributed','m'],['Shortfall','m']],rows,totals:['Grand total ('+nMem+' shortfall'+(nMem===1?'':'s')+')',null,null,gReq,gPaid,gShort],desc:range(f)+'. Bereavement cases from 1 Jan 2025, members registered on the case date, approved contributions only'}}},
+  return{cols:[['Welfare case'],['Member'],['No.'],['Target','m'],['Contributed','m'],['Shortfall','m']],rows,totals:['Grand total ('+nMem+' shortfall'+(nMem===1?'':'s')+')',null,null,gReq,gPaid,gShort],desc:range(f)}}},
  expenses:{t:'Welfare expenses',u:'From and to dates, category (optional)',run:async f=>{
   const rows=(await fetchAll(()=>{let b=db.from('expenses').select('*').gte('spent_on',f.from).lte('spent_on',f.to).order('spent_on').order('id');if(f.cat)b=b.eq('category',f.cat);return b})).map(r=>[r.spent_on,r.category,r.description,r.payee,r.amount]);
   return{cols:[['Date','d'],['Category'],['Description'],['Paid to'],['Amount','m']],rows,totals:['Total',null,null,null,sum(rows,4)],desc:range(f)+(f.cat?', '+f.cat:'')}}},
  otherinc:{t:'Other income',u:'From and to dates',run:async f=>{
   const rows=(await fetchAll(()=>db.from('other_income').select('*').gte('received_on',f.from).lte('received_on',f.to).order('received_on').order('id'))).map(r=>[r.received_on,OT[r.source_type],r.source_name||'',r.amount,r.method||'',r.reference||'',r.notes||'']);
   return{cols:[['Date','d'],['Type'],['From'],['Amount','m'],['Method'],['Reference'],['Notes']],rows,totals:['Total',null,null,sum(rows,3),null,null,null],desc:range(f)}}},
- income:{t:'Income and expenditure',u:'From and to dates',run:async f=>{
-  const r=await rpc('admin_income_expenditure',{p_from:f.from,p_to:f.to}),ti=r.income.reduce((a,x)=>a+Number(x.total),0)+(r.other||[]).reduce((a,x)=>a+Number(x.total),0),te=r.expenses.reduce((a,x)=>a+Number(x.total),0);
-  const rows=[...r.income.map(x=>['Income',RL[x.kind]||x.kind,x.total]),...(r.other||[]).map(x=>['Other income',OT[x.type]||x.type,x.total]),['Total income','',ti],...r.expenses.map(x=>['Expenditure',x.category,x.total]),['Total expenditure','',te],[ti>=te?'Surplus':'Deficit','',Math.abs(ti-te)]];
-  // How the reinstatement line is made up. Shown for information only: it is NOT added to the totals again.
-  const ri=await fetchAll(()=>db.from('v_admin_payments').select('amount,breakdown').eq('kind','reinstatement').eq('status','approved').gte('paid_on',f.from).lte('paid_on',f.to).order('id')),pt=reinstParts(ri),rIncome=Number((r.income.find(x=>x.kind==='reinstatement')||{}).total||0);
-  if(ri.length){rows.push(['Reinstatement and support: how the amount above is made up (already counted once above, not added again)','','']);
-    RIK.forEach(([k,l])=>{if(pt[k])rows.push(['',l,pt[k]])});if(pt.other)rows.push(['','Not itemised',pt.other]);
-    rows.push(['','Total reinstatement and support (agrees to the income line above)',pt.total]);
-    if(Math.abs(pt.total-rIncome)>0.005)rows.push(['Check','Difference to investigate',pt.total-rIncome]);
-    const applied=pt.arrears+pt.nine;if(applied)rows.push(['','Of this, placed on members’ months (the monthly contribution reports show these months as paid)',applied])}
-  const cr=Number(r.case_received||0),cd=Number(r.case_disbursed||0);
-  if(cr||cd){rows.push(['Welfare case funds: not income and not expenditure','','']);rows.push(['','Contributions received for welfare cases',cr]);rows.push(['','Paid out to beneficiaries',cd]);rows.push(['','Net held for cases in this period',cr-cd])}
-  return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f)+'. Every payment is counted once: approved payments by date paid, plus other income by date received. Welfare case contributions are held for the cases and are not income.'}}}
+
+ income:{t:'Statement of income and expenditure',u:'From and to dates',run:async f=>{
+  const r=await rpc('admin_income_expenditure',{p_from:f.from,p_to:f.to}),N=x=>Number(x||0),ordr=k=>{const i=['monthly','registration','reinstatement','special'].indexOf(k);return i<0?9:i};
+  const OI={well_wisher:'Well-wisher donations',donor:'Donor contributions',investment_return:'Return on investment',other:'Other income'};
+  const inc=[...r.income.slice().sort((a,b)=>ordr(a.kind)-ordr(b.kind)).map(x=>[RL[x.kind]||x.kind,N(x.total)]),...(r.other||[]).filter(x=>x.type!=='opening_balance').map(x=>[OI[x.type]||OT[x.type]||x.type,N(x.total)])];
+  const bf=(r.other||[]).filter(x=>x.type==='opening_balance').reduce((a,x)=>a+N(x.total),0),exp=r.expenses.map(x=>[x.category,N(x.total)]);
+  const ti=inc.reduce((a,x)=>a+x[1],0),te=exp.reduce((a,x)=>a+x[1],0),net=ti-te;
+  const L=[{c:'sec',t:'Income'},...inc.map(([t,v])=>({c:'ln',t,v})),{c:'tot',t:'Total income',v:ti},
+    {c:'sec',t:'Expenditure'},...exp.map(([t,v])=>({c:'ln',t,v})),{c:'tot',t:'Total expenditure',v:te},
+    {c:bf?'tot':'fin',t:'Surplus / (deficit) for the period',v:net}];
+  if(bf)L.push({c:'row',t:'Balance brought forward',v:bf},{c:'fin',t:'Funds at end of period',v:bf+net});
+  const ri=await fetchAll(()=>db.from('v_admin_payments').select('amount,breakdown').eq('kind','reinstatement').eq('status','approved').gte('paid_on',f.from).lte('paid_on',f.to).order('id')),pt=reinstParts(ri),rIncome=N((r.income.find(x=>x.kind==='reinstatement')||{}).total);
+  if(ri.length){L.push({c:'gap'},{c:'sec',t:'Schedule 1: Reinstatement and support income'});
+    RIK.forEach(([k,l])=>{if(pt[k])L.push({c:'ln',t:l,v:pt[k]})});if(pt.other)L.push({c:'ln',t:'Not itemised',v:pt.other});
+    L.push({c:'tot',t:'Total reinstatement and support',v:pt.total});
+    if(Math.abs(pt.total-rIncome)>0.005)L.push({c:'ln',t:'Unreconciled difference to income above',v:pt.total-rIncome})}
+  const cr=N(r.case_received),cd=N(r.case_disbursed);
+  if(cr||cd)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum)'},{c:'ln',t:'Contributions received for welfare cases',v:cr},{c:'ln',t:'Less: paid to beneficiaries',v:cd},{c:'tot',t:'Net movement for the period',v:cr-cd});
+  let sec='';const rows=[];L.forEach(x=>{if(x.c==='sec')sec=x.t;else if(x.v!==undefined)rows.push([x.c==='fin'||x.c==='row'||x.t.startsWith('Surplus')?'Result':sec,x.t,x.v])});
+  return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f),stmt:{title:'Statement of income and expenditure',period:'For the period '+range(f),L}}}}
 };
-const fm=(c,v)=>v===null||v===undefined||v===''?'':c==='m'?money(v):c==='d'?fdate(v):c==='mo'?fmtM(v):esc(v);
+const fm=(c,v)=>v===null||v===undefined||v===''?'':c==='m'?(/^-?\d+(\.\d+)?$/.test(String(v))?acc(v):esc(v)):c==='d'?(/^\d{4}-\d{2}-\d{2}/.test(String(v))?fdate(v):esc(v)):c==='mo'?fmtM(v):esc(v);
 let lastRep=null;
+const acc=v=>{const n=Number(v||0);if(Math.abs(n)<0.005)return'–';const t=Math.abs(n).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});return n<0?`(${t})`:t};
+function rHead(title,sub){const lg=document.querySelector('.logo-img');return `<div class="rhd">${lg?`<img src="${lg.src}" alt="">`:''}<div class="org">The Great Kawuor Welfare Group</div><div class="ttl">${esc(title)}</div><div class="per">${esc(sub)}</div></div>`}
 function drawRep(k,r){
-  const tr=(cells)=>`<tr${cells[1]==='Total for this case'||/^(Total|Surplus|Deficit|Check|Reinstatement and support: how|Welfare case funds)/.test(String(cells[0]))||String(cells[1]).startsWith('Total reinstatement and support')?' style="font-weight:700;background:rgba(128,128,128,.14)"':''}>${cells.map((v,i)=>`<td${['m','n'].includes(r.cols[i][1])?' style="text-align:right"':''}>${fm(r.cols[i][1],v)}</td>`).join('')}</tr>`;
-  $('rout').innerHTML=`<div class="card"><div class="noprint" style="float:right"><button id="rprint" class="ghost sm">Print</button> <button id="rcsv" class="sm">Download CSV</button></div>
-   <h2>The Great Kawuor Welfare Group</h2><h3 style="margin:.2rem 0">${esc(REP[k].t)}</h3><p class="muted">${esc(r.desc)} · Generated ${fdate(today())}${r.totals&&k!=='casecontrib'&&k!=='unmet'?` · ${r.rows.length} record${r.rows.length===1?'':'s'}`:''}</p>
-   <div class="scroll"><table><thead><tr>${r.cols.map(c=>`<th>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(tr).join('')||`<tr><td colspan="${r.cols.length}" class="muted">No records for these filters.</td></tr>`}</tbody>${r.totals?`<tfoot>${tr(r.totals).replace(/<td/g,'<td style="font-weight:700"')}</tfoot>`:''}</table></div></div>`;
+  const tools='<div class="noprint rtools"><button id="rprint" class="ghost sm">Print</button> <button id="rcsv" class="sm">Download CSV</button></div>',
+    sign=`<div class="sig"><div><span class="ln"></span>Prepared by (Treasurer)</div><div><span class="ln"></span>Approved by: ${esc(APPROVER.name)}, ${esc(APPROVER.title)}</div><div><span class="ln"></span>Date</div></div><p class="stamp">Printed ${fdate(today())}</p>`;
+  if(r.stmt){const s=r.stmt;
+    $('rout').innerHTML=`<div class="card">${tools}<div class="stmt">${rHead(s.title,s.period)}<table><thead><tr><th></th><th class="n">KSh</th></tr></thead><tbody>${s.L.map(x=>x.c==='gap'?'<tr class="gap"><td colspan="2"></td></tr>':`<tr class="${x.c}"><td>${esc(x.t)}</td><td class="n">${x.v===undefined?'':acc(x.v)}</td></tr>`).join('')}</tbody></table>${sign}</div></div>`}
+  else{
+    const tr=(cells)=>`<tr${cells[1]==='Total for this case'?' class="subt"':''}>${cells.map((v,i)=>{const t=r.cols[i][1];return `<td${['m','n','d'].includes(t)?` style="${['m','n'].includes(t)?'text-align:right;':''}white-space:nowrap"`:''}>${fm(t,v)}</td>`}).join('')}</tr>`;
+    $('rout').innerHTML=`<div class="card">${tools}<div class="rep">${rHead(REP[k].t,r.desc+(r.cols.some(c=>c[1]==='m')?' · Amounts in KSh':''))}<div class="scroll"><table><thead><tr>${r.cols.map(c=>`<th${c[1]==='m'?' style="text-align:right"':''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(tr).join('')||`<tr><td colspan="${r.cols.length}" class="muted">No records for these filters.</td></tr>`}</tbody>${r.totals?`<tfoot>${tr(r.totals)}</tfoot>`:''}</table></div>${sign}</div></div>`}
   $('rprint').onclick=()=>print();
   $('rcsv').onclick=()=>{const q=v=>`"${String(v??'').replace(/"/g,'""')}"`,all=[r.cols.map(c=>c[0]),...r.rows,...(r.totals?[r.totals]:[])];
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+all.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`kawuor-${k}-${today()}.csv`;document.body.appendChild(a);a.click();a.remove()}}
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+all.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`kawuor-${k}-${today()}.csv`;document.body.appendChild(a);a.click();a.remove()}}
 async function repTab(){
   if(!$('f-rep')){
     const y=+today().slice(0,4),yrs=[y+1,y,y-1,y-2,y-3].map(v=>`<option${v===y?' selected':''}>${v}</option>`).join('');
