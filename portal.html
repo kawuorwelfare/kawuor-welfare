@@ -117,7 +117,18 @@ const money=n=>'KSh '+Number(n||0).toLocaleString('en-KE');
 const fdate=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const LABEL={paid:'Paid',partial:'Part paid',unpaid:'Overdue',due:'Due this month',covered_in_advance:'Paid in advance',not_yet_due:'Not yet due',none:'Not a member'};
+/* Sign in afresh if the browser was closed for more than 3 minutes. */
+const _SK='kawuor-member-session',_TK='kawuor-last-seen-member',_LIM=180000,_stale=()=>{try{const t=+localStorage.getItem(_TK);return t>0&&Date.now()-t>_LIM}catch(e){return false}},_touch=()=>{try{localStorage.setItem(_TK,Date.now())}catch(e){}};
+try{if(_stale())localStorage.removeItem(_SK)}catch(e){}_touch();
 const db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey,{auth:{storageKey:'kawuor-member-session'}});
+setInterval(()=>{if(_stale()){try{localStorage.removeItem(_SK)}catch(e){}db.auth.signOut().catch(()=>{})}_touch()},15000);addEventListener('pagehide',_touch);
+
+/* Phone number and National ID must be different things: reject an ID typed as a phone number, or the same number in both boxes. */
+const _dg=s=>String(s||'').replace(/\D/g,''),_np=s=>{let d=_dg(s);if(d.startsWith('254')&&d.length>=12)d='0'+d.slice(3);else if(d.length===9&&/^[17]/.test(d))d='0'+d;return d};
+function checkIdPhone(idv,ph){const i=_dg(idv),p=_np(ph);
+  if(idv&&/^0[17]\d{8}$/.test(_np(idv)))throw new Error('The number in the National ID box looks like a phone number. Please enter your National ID number there, not your phone number.');
+  if(i&&p&&(i===_dg(ph)||i===p||(i.length>=6&&(p.endsWith(i)||_dg(ph).endsWith(i)))||(p.length>=9&&i.endsWith(p.slice(-9)))))throw new Error('Your phone number and your National ID number are the same or too similar. Please correct them: the ID box needs your National ID, and the phone box needs your phone number.')}
+
 let me=null,ms=null,allMs=[],lastEmail='',year=new Date().getFullYear(),uid=null,recovering=false;
 
 function say(t,bad){const m=$('msg');m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t}
@@ -143,6 +154,7 @@ $('f-register').onsubmit=e=>{e.preventDefault();run(async()=>{
   if(miss.length)throw new Error('Please fill in: '+miss.join(', ')+'.');
   if(nm.split(' ').length<2)throw new Error('Enter your full names as they appear on your ID (at least two names).');
   if(ph.replace(/\D/g,'').length<9)throw new Error('Enter a valid phone number.');
+  checkIdPhone(idv,ph);
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))throw new Error('Enter a valid email address.');
   if(p1.length<8)throw new Error('Your password must have at least 8 characters.');
   if(p1!==p2)throw new Error('The two passwords do not match.');
@@ -330,11 +342,11 @@ function account(){
    ${me.national_id?`<div class="card"><h2>National ID</h2><p><b>${esc(me.national_id)}</b></p><p class="muted">You can use this number or your email to log in. To change it, please contact the group.</p></div>`:`<div class="card"><h2>National ID</h2><p class="muted">Please add your National ID number. It lets you log in with it, and the group uses it to identify you.</p><form id="f-id"><label for="a-id">National ID number</label><input id="a-id" inputmode="numeric" required><button type="submit">Save ID number</button></form></div>`}
    <div class="card"><h2>Change password</h2><form id="f-pw"><label for="a-pw">New password (at least 8 characters)</label><input id="a-pw" type="password" minlength="8" autocomplete="new-password" required><button type="submit">Update password</button></form></div>`;
   $('f-me').onsubmit=e=>{e.preventDefault();run(async()=>{
-    const{error}=await db.from('members').update({full_name:$('a-name').value.trim(),phone:$('a-phone').value.trim()}).eq('id',me.id);if(error)throw error;
+    checkIdPhone(me.national_id,$('a-phone').value);const{error}=await db.from('members').update({full_name:$('a-name').value.trim(),phone:$('a-phone').value.trim()}).eq('id',me.id);if(error)throw error;
     me.full_name=$('a-name').value.trim();say('Details saved.')})};
   $('f-pw').onsubmit=e=>{e.preventDefault();run(async()=>{
     const{error}=await db.auth.updateUser({password:$('a-pw').value});if(error)throw error;$('a-pw').value='';say('Password updated.')})};
-  if($('f-id'))$('f-id').onsubmit=e=>{e.preventDefault();run(async()=>{const r=await db.rpc('set_my_national_id',{p_id:$('a-id').value});if(r.error)throw r.error;
+  if($('f-id'))$('f-id').onsubmit=e=>{e.preventDefault();run(async()=>{checkIdPhone($('a-id').value,me.phone);const r=await db.rpc('set_my_national_id',{p_id:$('a-id').value});if(r.error)throw r.error;
     const q=await db.from('members').select('national_id').eq('id',me.id).single();if(q.data)me.national_id=q.data.national_id;say('National ID saved.');await overview();account()})}}
 
 async function docs(){

@@ -106,7 +106,18 @@ const money=n=>'KSh '+Number(n||0).toLocaleString('en-KE');
 const fdate=d=>d?new Date(d.slice(0,10)+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
 const today=()=>new Date().toISOString().slice(0,10);
 const KIND={monthly:'Monthly',registration:'Registration',special:'Special',reregistration:'Re-registration',reinstatement:'Reinstatement & support'};
+/* Sign in afresh if the browser was closed for more than 3 minutes. */
+const _SK='kawuor-admin-session',_TK='kawuor-last-seen-admin',_LIM=180000,_stale=()=>{try{const t=+localStorage.getItem(_TK);return t>0&&Date.now()-t>_LIM}catch(e){return false}},_touch=()=>{try{localStorage.setItem(_TK,Date.now())}catch(e){}};
+try{if(_stale())localStorage.removeItem(_SK)}catch(e){}_touch();
 const db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey,{auth:{storageKey:'kawuor-admin-session'}});
+setInterval(()=>{if(_stale()){try{localStorage.removeItem(_SK)}catch(e){}db.auth.signOut().catch(()=>{})}_touch()},15000);addEventListener('pagehide',_touch);
+
+/* Phone number and National ID must be different things: reject an ID typed as a phone number, or the same number in both boxes. */
+const _dg=s=>String(s||'').replace(/\D/g,''),_np=s=>{let d=_dg(s);if(d.startsWith('254')&&d.length>=12)d='0'+d.slice(3);else if(d.length===9&&/^[17]/.test(d))d='0'+d;return d};
+function checkIdPhone(idv,ph){const i=_dg(idv),p=_np(ph);
+  if(idv&&/^0[17]\d{8}$/.test(_np(idv)))throw new Error('The number in the National ID box looks like a phone number. Please enter your National ID number there, not your phone number.');
+  if(i&&p&&(i===_dg(ph)||i===p||(i.length>=6&&(p.endsWith(i)||_dg(ph).endsWith(i)))||(p.length>=9&&i.endsWith(p.slice(-9)))))throw new Error('Your phone number and your National ID number are the same or too similar. Please correct them: the ID box needs your National ID, and the phone box needs your phone number.')}
+
 let uid=null,members=[],started=false,editPay=null;
 
 let msgT=null;
@@ -154,7 +165,7 @@ async function membersTab(){
    <div><label for="sf">Show</label><select id="sf"><option value="">Everyone</option><option value="active">Active</option><option value="deregistered">Deregistered</option><option value="re">Re-registered</option><option value="none">Awaiting membership</option><option value="arrears">In arrears</option><option value="advance">Paid in advance</option><option value="lv-active">Active (no arrears)</option><option value="lv-partial">Partially active (in arrears)</option><option value="lv-passive">Passive (past 6 months)</option></select></div></div>
    <div class="scroll" style="margin-top:1rem"><table><thead><tr><th>Name</th><th>Phone</th><th>Number</th><th>Status</th><th>Joined</th><th>Outstanding</th><th>Advance</th><th></th></tr></thead><tbody id="mrows"></tbody></table></div></div>`;
   $('q').oninput=$('sf').onchange=drawMembers;drawMembers();
-  $('f-add').onsubmit=e=>{e.preventDefault();run(async()=>{await rpc('admin_add_member',{p_full_name:$('am-n').value,p_phone:$('am-p').value,p_email:$('am-e').value,p_joined_on:$('am-d').value||null,p_national_id:$('am-i').value});say($('am-d').value?'Member added and registered.':'Member added. Use Register to give them a membership number.');await refresh()})}}
+  $('f-add').onsubmit=e=>{e.preventDefault();run(async()=>{checkIdPhone($('am-i').value,$('am-p').value);await rpc('admin_add_member',{p_full_name:$('am-n').value,p_phone:$('am-p').value,p_email:$('am-e').value,p_joined_on:$('am-d').value||null,p_national_id:$('am-i').value});say($('am-d').value?'Member added and registered.':'Member added. Use Register to give them a membership number.');await refresh()})}}
 function drawMembers(){
   const q=$('q').value.toLowerCase(),f=$('sf').value;
   $('mrows').innerHTML=members.filter(m=>{
@@ -302,12 +313,12 @@ async function payoutsUI(cases){
    <div><label for="po-k">What was it used for</label><select id="po-k">${Object.entries(PK).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
    <div><label for="po-a">Amount (KSh)</label><input id="po-a" type="number" min="0.01" step="any" required></div>
    <div><label for="po-m">Paid by</label><select id="po-m"><option value="mpesa">M-Pesa</option><option value="cash">Cash</option></select></div>
-   <div><label for="po-r">M-Pesa code or receipt number</label><input id="po-r"></div>
-   <div><label for="po-t">Paid to (name)</label><input id="po-t" value="${esc(c.beneficiary_name)}"></div></div>
+   <div><label for="po-r">M-Pesa code</label><input id="po-r"></div></div>
    <label for="po-ds">What it was for (short)</label><input id="po-ds" placeholder="e.g. coffin, transport, mortuary, cash to the family">
+   <label for="po-f">Photo of the receipt (optional)</label><input id="po-f" type="file" accept="image/*">
    <label for="po-ms">Message attached (paste the M-Pesa message or write a note)</label><textarea id="po-ms" rows="3"></textarea>
    <button type="submit">Save</button> <button type="button" id="po-bal" class="ghost">Fill in the remaining balance</button> <button type="button" id="po-print" class="ghost">Print case account</button></form></div>
-   <div class="card"><h2>How this case's money was used</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Used for</th><th>Paid by</th><th>Paid to</th><th>Amount</th><th></th></tr></thead><tbody>${mine.map(p=>`<tr><td>${fdate(p.paid_on)}</td><td style="white-space:normal">${PK[p.kind]}${p.description?'<br><span class="muted">'+esc(p.description)+'</span>':''}${p.message_text?'<br><span class="muted">Message: '+esc(p.message_text)+'</span>':''}</td><td>${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?'<br>'+esc(p.reference):''}</td><td>${esc(p.paid_to||'')}</td><td>${money(p.amount)}</td><td><button class="sm danger" data-pod="${p.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Nothing recorded yet.</td></tr>'}</tbody><tfoot><tr><th colspan="4">Total used</th><th>${money(out)}</th><th></th></tr></tfoot></table></div></div>`;
+   <div class="card"><h2>How this case's money was used</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Used for</th><th>Paid by</th><th>Amount</th><th></th></tr></thead><tbody>${mine.map(p=>`<tr><td>${fdate(p.paid_on)}</td><td style="white-space:normal">${PK[p.kind]}${p.description?'<br><span class="muted">'+esc(p.description)+'</span>':''}${p.message_text?'<br><span class="muted">Message: '+esc(p.message_text)+'</span>':''}</td><td>${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?'<br>'+esc(p.reference):''}</td><td>${money(p.amount)}</td><td>${p.receipt_path?`<button class="sm ghost" data-por="${esc(p.receipt_path)}">View receipt</button> `:''}<button class="sm danger" data-pod="${p.id}" data-pof="${esc(p.receipt_path||'')}">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total used</th><th>${money(out)}</th><th></th></tr></tfoot></table></div></div>`;
   $('po-c').onchange=()=>{poCase=$('po-c').value;payoutsUI(cases)};
   $('po-bal').onclick=()=>{if(bal>0){$('po-a').value=bal;$('po-k').value='beneficiary';if(!$('po-ds').value)$('po-ds').value='Balance of the money collected'}else say('There is no balance left for this case.')};
   $('po-print').onclick=()=>{goTab('rep');$('rt').value='caseacct';$('rt').onchange();$('rcase').value=poCase;$('f-rep').requestSubmit()};
@@ -316,9 +327,14 @@ async function payoutsUI(cases){
     if(!(a>0))throw new Error('Enter the amount.');
     if(m==='mpesa'&&!ref&&!msg)throw new Error('For M-Pesa, enter the M-Pesa code or paste the message.');
     if(a>bal+0.004&&!confirm(`This is more than the balance held for this case (${money(Math.max(bal,0))}). Save anyway?`))return;
-    const r=await db.from('case_payouts').insert({case_id:poCase,paid_on:$('po-d').value,kind:$('po-k').value,amount:a,method:m,reference:ref||null,paid_to:$('po-t').value.trim()||null,description:$('po-ds').value.trim()||null,message_text:msg||null});if(r.error)throw r.error;
+    const fl=$('po-f').files[0];let rp=null;
+    if(fl){if(fl.size>5242880)throw new Error('The photo is too large. Please use a photo under 5 MB.');if(!/^image\//.test(fl.type))throw new Error('Please choose a photo (an image file).');
+      rp=poCase+'/'+Date.now()+'-'+fl.name.replace(/[^A-Za-z0-9._-]/g,'_');const up=await db.storage.from('case-receipts').upload(rp,fl,{contentType:fl.type});
+      if(up.error)throw new Error('The photo could not be uploaded. Run supabase-case-receipts.sql in Supabase first. ('+up.error.message+')')}
+    const r=await db.from('case_payouts').insert({...(rp?{receipt_path:rp}:{}),case_id:poCase,paid_on:$('po-d').value,kind:$('po-k').value,amount:a,method:m,reference:ref||null,description:$('po-ds').value.trim()||null,message_text:msg||null});if(r.error)throw r.error;
     say('Saved.');await casesTab()})};
-  document.querySelectorAll('[data-pod]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this record?'))return;const r=await db.from('case_payouts').delete().eq('id',b.dataset.pod);if(r.error)throw r.error;say('Deleted.');await casesTab()}));
+  document.querySelectorAll('[data-por]').forEach(b=>b.onclick=()=>run(async()=>{const{data,error}=await db.storage.from('case-receipts').createSignedUrl(b.dataset.por,120);if(error)throw error;window.open(data.signedUrl,'_blank','noopener')}));
+  document.querySelectorAll('[data-pod]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this record?'))return;const r=await db.from('case_payouts').delete().eq('id',b.dataset.pod);if(r.error)throw r.error;if(b.dataset.pof)await db.storage.from('case-receipts').remove([b.dataset.pof]);say('Deleted.');await casesTab()}));
 }
 async function casesTab(){
   const{data,error}=await db.from('v_case_progress').select('*').order('status').order('case_date',{ascending:false});if(error)throw error;
@@ -531,7 +547,7 @@ const REP={
   for(const c of cs){const mine=po.filter(p=>p.case_id===c.id),coll=N(c.collected),out=mine.reduce((a,p)=>a+N(p.amount),0),bal=coll-out,nm=`${c.title} (${c.beneficiary_name}, ${fdate(c.case_date)})`;
    L.push({c:'mh',t:nm},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
    rows.push([nm,'Total collected',coll]);
-   mine.forEach(p=>{const t=`${fdate(p.paid_on)} · ${PK[p.kind]} · ${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?' '+p.reference:''}${p.paid_to?' · to '+p.paid_to:''}${p.description?' · '+p.description:''}`;
+   mine.forEach(p=>{const t=`${fdate(p.paid_on)} · ${PK[p.kind]} · ${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?' '+p.reference:''}${p.description?' · '+p.description:''}${p.receipt_path?' · receipt photo on file':''}`;
      L.push({c:'ln',t,v:N(p.amount)});if(p.message_text)L.push({c:'note',t:'Message: '+p.message_text});rows.push([nm,t+(p.message_text?' | Message: '+p.message_text:''),-N(p.amount)])});
    if(!mine.length)L.push({c:'ln',t:'Nothing recorded as used yet',v:0});
    L.push({c:'tot',t:'Total used',v:out},{c:'fin',t:bal<0?'Overspent (to be covered)':'Balance held for this case',v:bal});rows.push([nm,bal<0?'Overspent':'Balance held',bal]);gC+=coll;gO+=out}
@@ -661,7 +677,7 @@ async function profile(id){
     const ck=await db.from('memberships').select('joined_on').eq('id',b.dataset.mj).single();if(ck.error)throw ck.error;
     if(String(ck.data.joined_on).slice(0,10)!==d)throw new Error(`The database did not change the joining date (it is still ${String(ck.data.joined_on).slice(0,10)}). This usually means a permission rule or the admin_set_joined_on function in Supabase is blocking it.`);
     say('Joining date changed and the contribution months were rebuilt.');await membersTab();await profile(id)}));
-  $('f-prof').onsubmit=e=>{e.preventDefault();run(async()=>{const w=await db.from('members').update({full_name:$('pn').value.trim(),phone:$('pp').value.trim()}).eq('id',id);if(w.error)throw w.error;if(($('pi').value||'').trim()!==(m.national_id||''))await rpc('admin_set_national_id',{p_member_id:id,p_id:$('pi').value});say('Details saved.');await membersTab();await profile(id)})}}
+  $('f-prof').onsubmit=e=>{e.preventDefault();run(async()=>{checkIdPhone($('pi').value,$('pp').value);const w=await db.from('members').update({full_name:$('pn').value.trim(),phone:$('pp').value.trim()}).eq('id',id);if(w.error)throw w.error;if(($('pi').value||'').trim()!==(m.national_id||''))await rpc('admin_set_national_id',{p_member_id:id,p_id:$('pi').value});say('Details saved.');await membersTab();await profile(id)})}}
 
 const RT={reinstatement_mandatory:'Reinstatement: mandatory amount',reinstatement_fine:'Reinstatement: fine per defaulted month',reregistration_fee:'Re-registration / fresh registration fee',monthly:'Monthly contribution',registration:'Registration fee',bereavement_parent_or_elder:'Bereavement: elderly member or parent',bereavement_child:'Bereavement: member’s child'};
 const SK=[['organisation_name','Organisation name','text'],['contact_phone','Phone number','text'],['contact_email','Email address','email'],['default_after_missed_months','Consecutive unpaid months before deregistration','number'],['reregistration_fee','Re-registration fee (KSh)','number'],['reregistration_upfront_months','Months paid upfront when re-registering','number'],['pay_paybill','Paybill number shown to members','text'],['pay_account','Account number shown to members','text'],['pay_note','How-to-pay note shown to members','text']];
