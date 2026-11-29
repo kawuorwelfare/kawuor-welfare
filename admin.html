@@ -398,7 +398,7 @@ const REP={
  arrears:{t:'Member arrears',u:'Member (optional)',run:async f=>{
   const d=(await fetchAll(monthsQ(f,null,null))).filter(r=>r.period<curM()&&(r.status==='unpaid'||r.status==='partial'));
   const rows=grp(d,(o,r)=>{o.months++;o.a+=Math.max(r.due_amount-r.paid,0)}).map(o=>[o.number,o.name,o.months,o.a]).sort((x,y)=>y[3]-x[3]);
-  return{cols:[['Number'],['Name'],['Months in arrears','n'],['Outstanding','m']],rows,totals:['Total',null,sum(rows,2),sum(rows,3)],desc:'All years, months that have ended'}}},
+  return{cols:[['Number'],['Name'],['Months in arrears','n'],['Outstanding','m']],rows,totals:['Total',null,sum(rows,2),sum(rows,3)],desc:'As at '+fdate(today())+' · all months that have ended and are not fully paid'}}},
  advance:{t:'Advance payments',u:'Member (optional)',run:async f=>{
   const d=(await fetchAll(monthsQ(f,null,null))).filter(r=>r.period>=curM()&&Number(r.paid)>0);
   const rows=grp(d,(o,r)=>{o.months++;o.a+=+r.paid}).map(o=>[o.number,o.name,o.months,o.a]);
@@ -452,6 +452,34 @@ const REP={
   const rows=(await fetchAll(()=>db.from('other_income').select('*').gte('received_on',f.from).lte('received_on',f.to).order('received_on').order('id'))).map(r=>[r.received_on,OT[r.source_type],r.source_name||'',r.amount,r.method||'',r.reference||'',r.notes||'']);
   return{cols:[['Date','d'],['Type'],['From'],['Amount','m'],['Method'],['Reference'],['Notes']],rows,totals:['Total',null,null,sum(rows,3),null,null,null],desc:range(f)}}},
 
+ monthinc:{t:'Monthly income and expenditure',u:'Year',run:async f=>{
+  const y=+f.year,N=x=>Number(x||0);
+  const[pay,ex,oi,pr]=await Promise.all([
+   fetchAll(()=>db.from('v_admin_payments').select('kind,amount,paid_on,case_id').eq('status','approved').gte('paid_on',y+'-01-01').lte('paid_on',y+'-12-31').order('id')),
+   fetchAll(()=>db.from('expenses').select('amount,spent_on').gte('spent_on',y+'-01-01').lte('spent_on',y+'-12-31').order('id')),
+   fetchAll(()=>db.from('other_income').select('amount,received_on,source_type').gte('received_on',y+'-01-01').lte('received_on',y+'-12-31').order('id')),
+   rpc('admin_income_expenditure',{p_from:'1900-01-01',p_to:(y-1)+'-12-31'})]);
+  const sumT=a=>(a||[]).reduce((t,x)=>t+N(x.total),0),bf=sumT(pr.income)+sumT((pr.other||[]).filter(x=>x.type!=='opening_balance'))-sumT(pr.expenses);
+  const mi=d=>+String(d).slice(5,7)-1,B=Array.from({length:12},()=>({c:0,r:0,i:0,s:0,o:0,e:0}));
+  pay.filter(p=>!p.case_id).forEach(p=>{const b=B[mi(p.paid_on)],a=N(p.amount),k=p.kind;if(k==='monthly')b.c+=a;else if(k==='registration'||k==='reregistration')b.r+=a;else if(k==='reinstatement')b.i+=a;else if(k==='special')b.s+=a;else b.o+=a});
+  oi.filter(x=>x.source_type!=='opening_balance').forEach(x=>{B[mi(x.received_on)].o+=N(x.amount)});
+  ex.forEach(x=>{B[mi(x.spent_on)].e+=N(x.amount)});
+  let bal=bf;const rows=[['Balance brought forward',null,null,null,null,null,null,null,null,bf]];
+  B.forEach((b,i)=>{const ti=b.c+b.r+b.i+b.s+b.o,net=ti-b.e;bal+=net;rows.push([MON[i]+' '+y,b.c,b.r,b.i,b.s,b.o,ti,b.e,net,bal])});
+  const body=rows.slice(1);
+  return{cols:[['Month'],['Monthly contributions','m'],['Registration fees','m'],['Reinstatement and support','m'],['Special contributions','m'],['Other income','m'],['Total income','m'],['Expenditure','m'],['Surplus / (deficit)','m'],['Closing balance','m']],rows,
+   totals:['Total for the year',sum(body,1),sum(body,2),sum(body,3),sum(body,4),sum(body,5),sum(body,6),sum(body,7),sum(body,8),bal],desc:'Year '+y+' · welfare case contributions are held in case funds and are not included here'}}},
+ memgrid:{t:'Member contributions by month',u:'Year, member (optional)',run:async f=>{
+  const y=+f.year,d=await fetchAll(monthsQ(f,y+'-01-01',y+'-12-01')),m=new Map();
+  d.forEach(r=>{const k=r.membership_id;if(!m.has(k))m.set(k,{n:r.number,w:r.full_name,p:Array(12).fill(0)});m.get(k).p[+String(r.period).slice(5,7)-1]+=Number(r.paid||0)});
+  const rows=[...m.values()].sort((a,b)=>String(a.n).localeCompare(String(b.n))).map(o=>[o.n,o.w,...o.p,o.p.reduce((a,b)=>a+b,0)]);
+  return{cols:[['No.'],['Name'],...MON.map(x=>[x.slice(0,3),'k']),['Total','k']],rows,totals:['Total',rows.length+' members',...Array.from({length:13},(_,i)=>sum(rows,i+2))],desc:'Year '+y+' · amounts paid towards each month'}}},
+ arrdetail:{t:'Arrears: full list by member and month',u:'Member (optional)',run:async f=>{
+  const d=(await fetchAll(monthsQ(f,null,null))).filter(r=>r.period<curM()&&(r.status==='unpaid'||r.status==='partial')),rows=[];let gd=0,gp=0,gb=0,n=0;
+  const mm=new Map();d.forEach(r=>{if(!mm.has(r.membership_id))mm.set(r.membership_id,{n:r.number,w:r.full_name,r:[]});mm.get(r.membership_id).r.push(r)});
+  [...mm.values()].sort((a,b)=>String(a.n).localeCompare(String(b.n))).forEach(o=>{let sd=0,sp=0;o.r.sort((a,b)=>a.period<b.period?-1:1).forEach(r=>{const bl=Math.max(r.due_amount-r.paid,0);rows.push([o.n,o.w,r.period,r.due_amount,r.paid,bl]);sd+=+r.due_amount;sp+=+r.paid;n++});
+   rows.push(['','Total for '+o.w+' ('+o.r.length+' month'+(o.r.length===1?'':'s')+')','',sd,sp,sd-sp]);gd+=sd;gp+=sp;gb+=sd-sp});
+  return{cols:[['No.'],['Name'],['Month','mo'],['Due','m'],['Paid','m'],['Arrears','m']],rows,totals:['Grand total ('+mm.size+' member'+(mm.size===1?'':'s')+', '+n+' month'+(n===1?'':'s')+')',null,null,gd,gp,gb],desc:'As at '+fdate(today())+' · all months that have ended and are not fully paid'}}},
  income:{t:'Statement of income and expenditure',u:'From and to dates',run:async f=>{
   // The period itself, and everything before it (so the closing balance of earlier years is brought forward). Nothing is entered by hand.
   const dayBefore=(()=>{const d=new Date(f.from+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})();
@@ -477,7 +505,7 @@ const REP={
   let sec='';const rows=[];L.forEach(x=>{if(x.c==='sec')sec=x.t;else if(x.v!==undefined)rows.push([x.c==='fin'||x.c==='head'||x.t.startsWith('Surplus')?'Result':sec,x.t,x.v])});
   return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f),stmt:{title:'Statement of income and expenditure',period:'For the period '+range(f),L}}}}
 };
-const fm=(c,v)=>v===null||v===undefined||v===''?'':c==='m'?(/^-?\d+(\.\d+)?$/.test(String(v))?acc(v):esc(v)):c==='d'?(/^\d{4}-\d{2}-\d{2}/.test(String(v))?fdate(v):esc(v)):c==='mo'?fmtM(v):esc(v);
+const fm=(c,v)=>v===null||v===undefined||v===''?'':c==='m'?(/^-?\d+(\.\d+)?$/.test(String(v))?acc(v):esc(v)):c==='k'?(Math.abs(Number(v))<0.005?'–':Number(v).toLocaleString('en-KE',{maximumFractionDigits:0})):c==='d'?(/^\d{4}-\d{2}-\d{2}/.test(String(v))?fdate(v):esc(v)):c==='mo'?fmtM(v):esc(v);
 let lastRep=null;
 const acc=v=>{const n=Number(v||0);if(Math.abs(n)<0.005)return'–';const t=Math.abs(n).toLocaleString('en-KE',{minimumFractionDigits:2,maximumFractionDigits:2});return n<0?`(${t})`:t};
 function rHead(title,sub){const lg=document.querySelector('.logo-img');return `<div class="rhd">${lg?`<img src="${lg.src}" alt="">`:''}<div class="org">The Great Kawuor Welfare Group</div><div class="ttl">${esc(title)}</div><div class="per">${esc(sub)}</div></div>`}
@@ -487,9 +515,9 @@ function drawRep(k,r){
   if(r.stmt){const s=r.stmt;
     $('rout').innerHTML=`<div class="card">${tools}<div class="stmt">${rHead(s.title,s.period)}<table><thead><tr><th></th><th class="n">KSh</th></tr></thead><tbody>${s.L.map(x=>x.c==='gap'?'<tr class="gap"><td colspan="2"></td></tr>':`<tr class="${x.c}"><td>${esc(x.t)}</td><td class="n">${x.v===undefined?'':acc(x.v)}</td></tr>`).join('')}</tbody></table>${sign}</div></div>`}
   else{
-    const tr=(cells)=>`<tr${cells[1]==='Total for this case'?' class="subt"':''}>${cells.map((v,i)=>{const t=r.cols[i][1];return `<td${['m','n','d'].includes(t)?` style="${['m','n'].includes(t)?'text-align:right;':''}white-space:nowrap"`:''}>${fm(t,v)}</td>`}).join('')}</tr>`;
-    $('rout').innerHTML=`<div class="card">${tools}<div class="rep">${rHead(REP[k].t,r.desc+(r.cols.some(c=>c[1]==='m')?' · Amounts in KSh':''))}<div class="scroll"><table><thead><tr>${r.cols.map(c=>`<th${c[1]==='m'?' style="text-align:right"':''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(tr).join('')||`<tr><td colspan="${r.cols.length}" class="muted">No records for these filters.</td></tr>`}</tbody>${r.totals?`<tfoot>${tr(r.totals)}</tfoot>`:''}</table></div>${sign}</div></div>`}
-  $('rprint').onclick=()=>run(async()=>{await loadChair();print()});
+    const tr=(cells)=>`<tr${String(cells[1]).startsWith('Total for ')?' class="subt"':''}>${cells.map((v,i)=>{const t=r.cols[i][1];return `<td${['m','n','d','k'].includes(t)?` style="${['m','n','k'].includes(t)?'text-align:right;':''}white-space:nowrap"`:''}>${fm(t,v)}</td>`}).join('')}</tr>`;
+    $('rout').innerHTML=`<div class="card">${tools}<div class="rep">${rHead(REP[k].t,r.desc+(r.cols.some(c=>c[1]==='m')?' · Amounts in KSh':''))}<div class="scroll"><table><thead><tr>${r.cols.map(c=>`<th${c[1]==='m'||c[1]==='k'?' style="text-align:right"':''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(tr).join('')||`<tr><td colspan="${r.cols.length}" class="muted">No records for these filters.</td></tr>`}</tbody>${r.totals?`<tfoot>${tr(r.totals)}</tfoot>`:''}</table></div>${sign}</div></div>`}
+  $('rprint').onclick=()=>run(async()=>{await loadChair();const st=document.createElement('style');st.textContent=r.cols&&r.cols.length>9?'@page{size:A4 landscape}':'';document.head.appendChild(st);try{print()}finally{st.remove()}});
   $('rcsv').onclick=()=>{const q=v=>`"${String(v??'').replace(/"/g,'""')}"`,all=[r.cols.map(c=>c[0]),...r.rows,...(r.totals?[r.totals]:[])];
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+all.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`kawuor-${k}-${today()}.csv`;document.body.appendChild(a);a.click();a.remove()}}
 async function repTab(){
