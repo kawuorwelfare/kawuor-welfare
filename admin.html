@@ -483,7 +483,7 @@ const acc=v=>{const n=Number(v||0);if(Math.abs(n)<0.005)return'–';const t=Math
 function rHead(title,sub){const lg=document.querySelector('.logo-img');return `<div class="rhd">${lg?`<img src="${lg.src}" alt="">`:''}<div class="org">The Great Kawuor Welfare Group</div><div class="ttl">${esc(title)}</div><div class="per">${esc(sub)}</div></div>`}
 function drawRep(k,r){
   const tools='<div class="noprint rtools"><button id="rprint" class="ghost sm">Print</button> <button id="rcsv" class="sm">Download CSV</button></div>',
-    sign=`<div class="sig"><div><span class="ln"></span>Prepared by (Treasurer)</div><div><span class="ln"></span>Approved by: ${esc(APPROVER.name)}, ${esc(APPROVER.title)}</div><div><span class="ln"></span>Date</div></div><p class="stamp">Printed ${fdate(today())}</p>`;
+    sign=`<div class="sig"><div><span class="ln"></span>Prepared by: ${esc(PREPARER.name)}, ${esc(PREPARER.title)}</div><div><span class="ln"></span>Approved by: ${esc(APPROVER.name)}, ${esc(APPROVER.title)}</div><div><span class="ln"></span>Date</div></div><p class="stamp">Printed ${fdate(today())}</p>`;
   if(r.stmt){const s=r.stmt;
     $('rout').innerHTML=`<div class="card">${tools}<div class="stmt">${rHead(s.title,s.period)}<table><thead><tr><th></th><th class="n">KSh</th></tr></thead><tbody>${s.L.map(x=>x.c==='gap'?'<tr class="gap"><td colspan="2"></td></tr>':`<tr class="${x.c}"><td>${esc(x.t)}</td><td class="n">${x.v===undefined?'':acc(x.v)}</td></tr>`).join('')}</tbody></table>${sign}</div></div>`}
   else{
@@ -813,7 +813,7 @@ function riInit(rates,months){
     const id=await rpc('admin_record_reinstatement',{p_member_id:$('ri-m').value,p_paid_on:d0(),p_method:$('ri-md').value,p_reference:code,p_message_text:cash||no?null:msg,p_breakdown:bd,p_no_message:no});
     say('Reinstatement and support payment recorded.');await refresh();
     if(confirm('Recorded. Print the receipt now?')){const q=await db.from('v_admin_payments').select('*').eq('id',id).single();if(!q.error)printRcpt(q.data)}})}}
-const APPROVER={name:'Kenneth Okeyo',title:'Chairman'};
+const APPROVER={name:'Kenneth Okeyo',title:'Chairman'},PREPARER={name:'Oluoch Omolo',title:'Accounts Department'};
 function printRcpt(p){const b=p.breakdown||{},R=(a,v)=>Number(v)>0?`<tr><td style="padding:.3rem 0;border-bottom:1px solid #ccc">${a}</td><td style="text-align:right;border-bottom:1px solid #ccc">${money(v)}</td></tr>`:'',logo=document.querySelector('.logo-img');
   $('rcpt').innerHTML=`<div style="max-width:42rem;margin:0 auto;padding:1rem;font-family:system-ui,sans-serif"><p style="text-align:right;margin:0 0 .6rem"><b>Date printed:</b> ${fdate(today())}</p>${logo?`<img src="${logo.src}" style="height:4rem">`:''}<h2 style="margin:.4rem 0">The Great Kawuor Welfare Group</h2><h3 style="margin:0 0 1rem">Reinstatement and support payment: receipt</h3>
    <p><b>Member:</b> ${esc(p.who)}${p.number?' ('+esc(p.number)+')':''}<br><b>Date paid:</b> ${fdate(p.paid_on)}<br><b>Method:</b> ${esc(p.method)}${p.reference?' · '+esc(p.reference):''}</p>
