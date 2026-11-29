@@ -304,7 +304,7 @@ async function cases(){
   $('p-cases').innerHTML=error?'<div class="card">Could not load cases.</div>':(data||[]).map(x=>`<div class="card"><h2>${esc(x.title)}</h2>
    <p><b>${esc(x.beneficiary_name)}</b> · ${fdate(x.case_date)} · ${x.status==='open'?'Open':'Closed'}</p><p>${esc(x.details)}</p>
    ${x.target_amount?`<div class="bar" role="img" aria-label="${x.percent}% collected"><i style="width:${x.percent}%"></i></div><p>Collected ${money(x.collected)} of ${money(x.target_amount)} · Remaining ${money(x.remaining)}</p>`:`<p>Collected ${money(x.collected)}</p>`}
-   <p><button type="button" class="ghost" data-cl="${esc(x.id)}">Show who contributed</button></p><div id="cl-${esc(x.id)}"></div></div>`).join('')||'<div class="card muted">No welfare cases at the moment.</div>';
+   <p><button type="button" class="ghost" data-cl="${esc(x.id)}">Show who contributed</button> <button type="button" class="ghost" data-cu="${esc(x.id)}" data-co="${Number(x.collected)||0}">Show how the money was used</button></p><div id="cl-${esc(x.id)}"></div><div id="cu-${esc(x.id)}"></div></div>`).join('')||'<div class="card muted">No welfare cases at the moment.</div>';
   document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>run(async()=>{
     const id=b.dataset.cl,box=$('cl-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show who contributed';return}
     const r=await db.rpc('case_contribution_list',{p_case_id:id});
@@ -312,7 +312,16 @@ async function cases(){
     const rows=r.data||[],tot=rows.reduce((a,o)=>a+Number(o.total),0);
     const table=`<table><thead><tr><th>No.</th><th>Name</th><th>Amount contributed</th></tr></thead><tbody>${rows.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.contributor)}</td><td style="text-align:right">${money(o.total)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No contributions have been recorded yet.</td></tr>'}</tbody><tfoot><tr><td></td><td><b>Total (${rows.length} contributor${rows.length===1?'':'s'})</b></td><td style="text-align:right"><b>${money(tot)}</b></td></tr></tfoot></table>`;
     box.innerHTML=`<div class="scroll" style="margin-top:.6rem">${table}</div>`;
-    b.textContent='Hide the list'}))}
+    b.textContent='Hide the list'}));
+  const UK={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense',other:'Other use'};
+  document.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>run(async()=>{
+    const id=b.dataset.cu,box=$('cu-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show how the money was used';return}
+    const r=await db.rpc('case_payout_list',{p_case_id:id});
+    if(r.error){if(r.error.code==='PGRST202'||/case_payout_list/.test(r.error.message||''))throw new Error('This is not switched on yet. The administrator needs to finish a one-time database update.');throw r.error}
+    const rows=r.data||[],used=rows.reduce((a,o)=>a+Number(o.amount),0),coll=Number(b.dataset.co)||0,bal=coll-used;
+    box.innerHTML=`<div class="scroll" style="margin-top:.6rem"><table><thead><tr><th>Date</th><th>Used for</th><th>Paid by</th><th style="text-align:right">Amount</th></tr></thead><tbody>${rows.map(o=>`<tr><td>${fdate(o.paid_on)}</td><td style="white-space:normal">${UK[o.kind]||esc(o.kind)}${o.description?'<br><span class="muted">'+esc(o.description)+'</span>':''}</td><td>${o.method==='mpesa'?'M-Pesa':'Cash'}</td><td style="text-align:right">${money(o.amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing has been recorded as used yet.</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="3"><b>Total collected</b></td><td style="text-align:right"><b>${money(coll)}</b></td></tr><tr><td colspan="3"><b>Total used</b></td><td style="text-align:right"><b>${money(used)}</b></td></tr><tr><td colspan="3"><b>${bal<0?'Overspent':'Balance still held'}</b></td><td style="text-align:right"><b>${money(Math.abs(bal))}</b></td></tr></tfoot></table></div>`;
+    b.textContent='Hide how the money was used'}))}
 
 function account(){
   $('p-account').innerHTML=`<div class="card"><h2>My details</h2><form id="f-me"><label for="a-name">Full name</label><input id="a-name" value="${esc(me.full_name)}" required>
