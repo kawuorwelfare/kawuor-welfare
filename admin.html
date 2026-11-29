@@ -58,6 +58,7 @@ dialog{border:1px solid var(--line);border-radius:1rem;background:var(--surface)
 tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
 .rep tfoot td{font-weight:700;border-top:1px solid currentColor}
 @media print{.scroll{overflow:visible!important}.rep table th,.rep table td{font-size:.72rem;padding:.25rem .35rem}.stmt th,.stmt td{padding:.1rem 0;font-size:.85rem}.stmt tr.sec td{padding-top:.6rem}.stmt tr.gap td{padding:.3rem 0}.sig{margin-top:1.6rem;page-break-inside:avoid}.rhd{margin-bottom:.7rem}.rhd img{height:2.8rem}}
+.stmt tr.head td{font-weight:700}
 </style>
 </head>
 <body>
@@ -460,11 +461,12 @@ const REP={
   const sumT=a=>(a||[]).reduce((t,x)=>t+N(x.total),0),isOpen=x=>x.type==='opening_balance';
   const bf=sumT(pr.income)+sumT((pr.other||[]).filter(x=>!isOpen(x)))-sumT(pr.expenses),exp=r.expenses.map(x=>[x.category,N(x.total)]);
   const ti=inc.reduce((a,x)=>a+x[1],0),te=exp.reduce((a,x)=>a+x[1],0),net=ti-te;
-  const L=[{c:'sec',t:'Income'},...inc.map(([t,v])=>({c:'ln',t,v})),{c:'tot',t:'Total income',v:ti},
+  const L=[];
+  if(Math.abs(bf)>0.004)L.push({c:'head',t:'Balance brought forward at '+fdate(f.from),v:bf});
+  L.push({c:'sec',t:'Income'},...inc.map(([t,v])=>({c:'ln',t,v})),{c:'tot',t:'Total income',v:ti},
     {c:'sec',t:'Expenditure'},...exp.map(([t,v])=>({c:'ln',t,v})),{c:'tot',t:'Total expenditure',v:te},
-    {c:'tot',t:'Surplus / (deficit) for the period',v:net}];
-  if(Math.abs(bf)>0.004)L.push({c:'row',t:'Balance brought forward at '+fdate(f.from),v:bf});
-  L.push({c:'fin',t:'Balance carried forward at '+fdate(f.to),v:bf+net});
+    {c:'tot',t:'Surplus / (deficit) for the period',v:net},
+    {c:'fin',t:'Balance carried forward at '+fdate(f.to),v:bf+net});
   const ri=await fetchAll(()=>db.from('v_admin_payments').select('amount,breakdown').eq('kind','reinstatement').eq('status','approved').gte('paid_on',f.from).lte('paid_on',f.to).order('id')),pt=reinstParts(ri),rIncome=N((r.income.find(x=>x.kind==='reinstatement')||{}).total);
   if(ri.length){L.push({c:'gap'},{c:'sec',t:'Schedule 1: Reinstatement and support income'});
     RIK.forEach(([k,l])=>{if(pt[k])L.push({c:'ln',t:l,v:pt[k]})});if(pt.other)L.push({c:'ln',t:'Not itemised',v:pt.other});
@@ -472,7 +474,7 @@ const REP={
     if(Math.abs(pt.total-rIncome)>0.005)L.push({c:'ln',t:'Unreconciled difference to income above',v:pt.total-rIncome})}
   const cr=N(r.case_received),cd=N(r.case_disbursed);
   if(cr||cd)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum)'},{c:'ln',t:'Contributions received for welfare cases',v:cr},{c:'ln',t:'Less: paid to beneficiaries',v:cd},{c:'tot',t:'Net movement for the period',v:cr-cd});
-  let sec='';const rows=[];L.forEach(x=>{if(x.c==='sec')sec=x.t;else if(x.v!==undefined)rows.push([x.c==='fin'||x.c==='row'||x.t.startsWith('Surplus')?'Result':sec,x.t,x.v])});
+  let sec='';const rows=[];L.forEach(x=>{if(x.c==='sec')sec=x.t;else if(x.v!==undefined)rows.push([x.c==='fin'||x.c==='head'||x.t.startsWith('Surplus')?'Result':sec,x.t,x.v])});
   return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f),stmt:{title:'Statement of income and expenditure',period:'For the period '+range(f),L}}}}
 };
 const fm=(c,v)=>v===null||v===undefined||v===''?'':c==='m'?(/^-?\d+(\.\d+)?$/.test(String(v))?acc(v):esc(v)):c==='d'?(/^\d{4}-\d{2}-\d{2}/.test(String(v))?fdate(v):esc(v)):c==='mo'?fmtM(v):esc(v);
