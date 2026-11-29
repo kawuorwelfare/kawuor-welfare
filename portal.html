@@ -261,7 +261,7 @@ async function notices(){
 
 async function payments(){
   const[p,c]=await Promise.all([db.from('payments').select('*').eq('member_id',me.id).order('created_at',{ascending:false}),
-    db.from('v_case_progress').select('id,title,beneficiary_name').eq('status','open')]);
+    db.from('v_case_progress').select('id,title,beneficiary_name,status,case_type').or('status.eq.open,case_type.eq.bereavement')]);
   const act=ms&&ms.status==='active',today0=new Date().toISOString().slice(0,10),canRe=ms&&ms.status==='deregistered'&&!(ms.reinstate_until&&ms.reinstate_until>=today0);
   const[st,rt]=await Promise.all([db.from('org_settings').select('key,value').in('key',['reregistration_fee','reregistration_upfront_months','pay_paybill','pay_account','pay_note','reinstatement_fee','reinstatement_fine_per_month']),db.from('contribution_rates').select('amount').eq('rate_type','monthly').order('effective_from',{ascending:false}).limit(1)]);
   const so=Object.fromEntries((st.data||[]).map(x=>[x.key,+x.value])),reFee=so.reregistration_fee||0,reMo=so.reregistration_upfront_months||0,reNeed=reFee+reMo*Number(rt.data?.[0]?.amount||0);
@@ -281,7 +281,7 @@ async function payments(){
    <form id="f-pay"><label for="k">Payment for</label><select id="k">${kopts}</select>
    <p id="ri-note" class="muted" hidden>Reinstatement and support is separate from re-registration. You must pay: the mandatory KSh ${riFee.toLocaleString('en-KE')}; all monthly contribution arrears; a fine of KSh ${riFine.toLocaleString('en-KE')} for each defaulted month; ${reMo} months' contributions upfront; all previous funeral contributions; and then do the fresh registration. Enter the total you paid and paste the message. The administrator will check it against this list.</p>
    <p id="re-note" class="muted" hidden>Re-registration is for members whose membership has ended. The amount is fixed at KSh ${reNeed.toLocaleString('en-KE')}: the KSh ${reFee.toLocaleString('en-KE')} fee plus ${reMo} months paid in advance. It cannot be more or less.</p>
-   <div id="cs" hidden><label for="cid">Welfare case</label><select id="cid"><option value="">General contribution</option>${(c.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')}</select></div>
+   <div id="cs" hidden><label for="cid">Welfare case</label><select id="cid"><option value="">General contribution</option>${(c.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})${x.status==='open'?'':' [closed: counts as funeral contribution arrears if paid more than 14 days after closing]'}</option>`).join('')}</select></div>
    <div id="yr-w"><label for="yr2">Contribution year (any year)</label><input id="yr2" type="number" min="2000" max="2100" step="1" value="${new Date().getFullYear()}"></div>
    <label for="amt">Amount (KSh)</label><input id="amt" type="number" min="1" step="1" required>
    <label for="pd">Date paid</label><input id="pd" type="date" required value="${new Date().toISOString().slice(0,10)}">
