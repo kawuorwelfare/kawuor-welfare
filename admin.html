@@ -452,18 +452,19 @@ const REP={
   return{cols:[['Date','d'],['Type'],['From'],['Amount','m'],['Method'],['Reference'],['Notes']],rows,totals:['Total',null,null,sum(rows,3),null,null,null],desc:range(f)}}},
 
  income:{t:'Statement of income and expenditure',u:'From and to dates',run:async f=>{
-  // The period itself, everything before it (to carry the balance forward), and everything up to its end (to find the opening balance).
+  // The period itself, and everything before it (so the closing balance of earlier years is brought forward). Nothing is entered by hand.
   const dayBefore=(()=>{const d=new Date(f.from+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})();
-  const[r,pr,ob]=await Promise.all([rpc('admin_income_expenditure',{p_from:f.from,p_to:f.to}),rpc('admin_income_expenditure',{p_from:'1900-01-01',p_to:dayBefore}),rpc('admin_income_expenditure',{p_from:'1900-01-01',p_to:f.to})]),N=x=>Number(x||0),ordr=k=>{const i=['monthly','registration','reinstatement','special'].indexOf(k);return i<0?9:i};
+  const[r,pr]=await Promise.all([rpc('admin_income_expenditure',{p_from:f.from,p_to:f.to}),rpc('admin_income_expenditure',{p_from:'1900-01-01',p_to:dayBefore})]),N=x=>Number(x||0),ordr=k=>{const i=['monthly','registration','reinstatement','special'].indexOf(k);return i<0?9:i};
   const OI={well_wisher:'Well-wisher donations',donor:'Donor contributions',investment_return:'Return on investment',other:'Other income'};
   const inc=[...r.income.slice().sort((a,b)=>ordr(a.kind)-ordr(b.kind)).map(x=>[RL[x.kind]||x.kind,N(x.total)]),...(r.other||[]).filter(x=>x.type!=='opening_balance').map(x=>[OI[x.type]||OT[x.type]||x.type,N(x.total)])];
   const sumT=a=>(a||[]).reduce((t,x)=>t+N(x.total),0),isOpen=x=>x.type==='opening_balance';
-  const openAll=sumT((ob.other||[]).filter(isOpen)),bf=openAll+sumT(pr.income)+sumT((pr.other||[]).filter(x=>!isOpen(x)))-sumT(pr.expenses),exp=r.expenses.map(x=>[x.category,N(x.total)]);
-  const ti=inc.reduce((a,x)=>a+x[1],0),te=exp.reduce((a,x)=>a+x[1],0),net=ti-te,hasBf=Math.abs(bf)>0.004||Math.abs(openAll)>0.004;
+  const bf=sumT(pr.income)+sumT((pr.other||[]).filter(x=>!isOpen(x)))-sumT(pr.expenses),exp=r.expenses.map(x=>[x.category,N(x.total)]);
+  const ti=inc.reduce((a,x)=>a+x[1],0),te=exp.reduce((a,x)=>a+x[1],0),net=ti-te;
   const L=[{c:'sec',t:'Income'},...inc.map(([t,v])=>({c:'ln',t,v})),{c:'tot',t:'Total income',v:ti},
     {c:'sec',t:'Expenditure'},...exp.map(([t,v])=>({c:'ln',t,v})),{c:'tot',t:'Total expenditure',v:te},
-    {c:hasBf?'tot':'fin',t:'Surplus / (deficit) for the period',v:net}];
-  if(hasBf)L.push({c:'row',t:'Balance brought forward at '+fdate(f.from),v:bf},{c:'fin',t:'Balance carried forward at '+fdate(f.to),v:bf+net});
+    {c:'tot',t:'Surplus / (deficit) for the period',v:net}];
+  if(Math.abs(bf)>0.004)L.push({c:'row',t:'Balance brought forward at '+fdate(f.from),v:bf});
+  L.push({c:'fin',t:'Balance carried forward at '+fdate(f.to),v:bf+net});
   const ri=await fetchAll(()=>db.from('v_admin_payments').select('amount,breakdown').eq('kind','reinstatement').eq('status','approved').gte('paid_on',f.from).lte('paid_on',f.to).order('id')),pt=reinstParts(ri),rIncome=N((r.income.find(x=>x.kind==='reinstatement')||{}).total);
   if(ri.length){L.push({c:'gap'},{c:'sec',t:'Schedule 1: Reinstatement and support income'});
     RIK.forEach(([k,l])=>{if(pt[k])L.push({c:'ln',t:l,v:pt[k]})});if(pt.other)L.push({c:'ln',t:'Not itemised',v:pt.other});
