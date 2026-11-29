@@ -491,12 +491,14 @@ const REP={
     rows.push(['Total for this case',sub]);grand+=sub;n+=list.length}
   return{cols:[['Contributor'],['Amount contributed','m']],rows,totals:['Grand total ('+n+' contribution'+(n===1?'':'s')+')',grand],desc:range(f)}}},
  unmet:{t:'Unmet case targets',u:'From and to dates (case date), member (optional)',run:async f=>{
-  const[cs,wk,rt,ms,pay]=await Promise.all([
+  const[cs,wk,rt,ms,pay0,cr]=await Promise.all([
    fetchAll(()=>db.from('v_case_progress').select('id,title,beneficiary_name,case_date,case_type').gte('case_date',f.from).lte('case_date',f.to).order('case_date').order('id')),
    db.from('welfare_cases').select('id,beneficiary_kind'),
    db.from('contribution_rates').select('rate_type,amount,effective_from').in('rate_type',['bereavement_parent_or_elder','bereavement_child']),
    fetchAll(()=>db.from('memberships').select('member_id,number,joined_on,deregistered_on').order('id')),
-   fetchAll(()=>db.from('v_admin_payments').select('case_id,member_id,amount,breakdown').eq('status','approved').or('case_id.not.is.null,breakdown->>income_type.eq.funeral_arrears').order('id'))]);
+   fetchAll(()=>db.from('v_admin_payments').select('case_id,member_id,amount,breakdown').eq('status','approved').or('case_id.not.is.null,breakdown->>income_type.eq.funeral_arrears').order('id')),
+   db.from('case_credits').select('case_id,member_id,amount,payments!inner(status)').eq('payments.status','approved')]);
+  const pay=[...pay0,...(cr.error?[]:cr.data)];
   const kind=Object.fromEntries((wk.error?[]:wk.data).map(r=>[r.id,r.beneficiary_kind])),rates=rt.error?[]:rt.data,nameOf=Object.fromEntries(members.map(m=>[m.member_id,m.full_name]));
   const need=c=>{const k=kind[c.id]==='child'?'bereavement_child':'bereavement_parent_or_elder',r=rates.filter(x=>x.rate_type===k&&x.effective_from<=c.case_date).sort((a,b)=>a.effective_from<b.effective_from?1:-1)[0];return r?Number(r.amount):(kind[c.id]==='child'&&c.case_date>='2026-07-01'?1000:1500)};
   const rows=[];let gReq=0,gPaid=0,gShort=0,nMem=0;
