@@ -372,8 +372,8 @@ async function help(){
    {t:'Re-registration',k:'reregister re-register reregistration fresh registration kare new number after window ended',h:`<p>If the reinstatement window has passed, you can <b>re-register</b>: a fee of <b>${K(rrF)}</b> plus <b>${rrM} months</b> paid upfront${mon?`, which is exactly <b>${K(rrF+rrM*mon)}</b>`:''}. You keep your account and history and get a new number (KARE001, KARE002 and so on).</p>`},
    {t:'Non-members who want to help',k:'non member nonmember voluntary donate donation well wisher friend',h:`<p>Non-members may give any amount they choose. Please contact an administrator so it can be recorded.</p>`},
    {t:'Where can I see my statement, documents and officials?',k:'statement history documents officials chairman treasurer secretary leaders constitution',h:`<p>Your payments and months are on the <b>Overview</b> and <b>Payments</b> tabs. Group documents are under <b>Documents</b>, and the current officials under <b>Officials</b>.</p>`},
-   {t:'Account safety and privacy',k:'password pin safe security privacy login logout forgot reset chat share id',h:`<p>Never share your password or PIN with anyone, including in the support chat. The group will never ask for them. If you forget your password, use "Forgot password?" on the login page. For your safety you are signed out if the browser has been closed for more than 3 minutes.</p>`},
-   {t:'I still need help',k:'help contact support call phone chat question problem',h:`<p>Use the chat bubble at the bottom of the page${phone?`, or call <b>${phone}</b>`:''}.</p>`}];
+   {t:'Account safety and privacy',k:'password pin safe security privacy login logout forgot reset chat share id',h:`<p>Never share your password or PIN with anyone. The group will never ask for them. If you forget your password, use "Forgot password?" on the login page. For your safety you are signed out if the browser has been closed for more than 3 minutes.</p>`},
+   {t:'I still need help',k:'help contact support call phone chat question problem',h:`<p>${phone?`Call <b>${phone}</b>, or `:'Please '}contact an administrator or any of the group's officials (see the Officials tab).</p>`}];
   const card=e=>`<div class="card"><h3 style="margin:0 0 .4rem">${e.t}</h3>${e.h}</div>`;
   $('p-help').innerHTML=`<div class="card"><h2>Help and rules</h2><p class="muted">Type your question, for example "how do I pay" or "I missed a month".</p><input id="hq" type="search" placeholder="Search for an answer" aria-label="Search for an answer"><div id="hr" aria-live="polite" style="margin-top:.8rem"></div></div>
    <div class="card"><h2>All topics</h2>${E.map(e=>`<details style="border-top:1px solid var(--line);padding:.6rem 0"><summary style="cursor:pointer;font-weight:600">${e.t}</summary><div style="padding-top:.5rem">${e.h}</div></details>`).join('')}</div>`;
@@ -381,8 +381,7 @@ async function help(){
   $('hq').oninput=()=>{const q=$('hq').value.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w&&!stop.has(w));
     if(!q.length){$('hr').innerHTML='';return}
     const sc=E.map(e=>{const hay=(e.t+' '+e.k).toLowerCase(),body=e.h.replace(/<[^>]+>/g,' ').toLowerCase();let n=0;q.forEach(w=>{if(hay.includes(w))n+=3;else if(body.includes(w))n+=1});return[n,e]}).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,3);
-    $('hr').innerHTML=sc.length?sc.map(x=>card(x[1])).join(''):`<p>We could not find an answer to that. <button type="button" class="ghost" id="hchat">Chat with us</button>${phone?` or call <b>${phone}</b>`:''}</p>`;
-    const hc=$('hchat');if(hc)hc.onclick=()=>{try{Tawk_API.maximize()}catch(e){}}}}
+    $('hr').innerHTML=sc.length?sc.map(x=>card(x[1])).join(''):`<p>We could not find an answer to that.${phone?` Please call <b>${phone}</b>`:' Please contact an administrator'} or see the Officials tab.</p>`}}
 async function docs(){
   const{data,error}=await db.from('documents').select('*').order('created_at',{ascending:false});
   const bytes=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
@@ -439,25 +438,6 @@ async function officials(){
   $('p-officials').innerHTML=o.error?'<div class="card">Could not load the officials.</div>':list.length?`<div class="card"><h2>Officials of the group</h2><div class="officials">${list.map(x=>`<div class="off"><small class="muted">${esc(x.position)}</small><br><b>${esc(x.full_name)}</b><br>${x.phone?`<a href="tel:${esc(String(x.phone).replace(/[^0-9+]/g,''))}">${esc(x.phone)}</a>`:''}${x.term_start?`<br><span class="muted">Appointed: ${fdate(x.term_start)}</span>`:''}${x.term_end?`<br><span class="muted">Term ends: ${fdate(x.term_end)} (term ${x.term_no})</span>`:''}</div>`).join('')}</div>${note?`<p class="muted" style="margin-top:1rem">${esc(note)}</p>`:''}</div>${(ch.data||[]).length?`<div class="card"><h2>Changes in leadership</h2>${ch.data.map(c=>`<p><b>${fdate(c.changed_on)}</b> · ${esc(c.position)}: ${txt(c)}${c.reason?`<br><span class="muted">Reason: ${esc(c.reason)}</span>`:''}</p>`).join('')}</div>`:''}`:'<div class="card muted">The list of officials will appear here soon.</div>'}
 
 if(!KAWUOR_CONFIG.url||KAWUOR_CONFIG.url.includes('YOUR-PROJECT'))say('Setup needed: add your Supabase URL and anon key to config.js.',true);
-</script>
-<!--Start of Tawk.to Script-->
-<script type="text/javascript">
-var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
-(function(){
-var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
-s1.async=true;
-s1.src='https://embed.tawk.to/6b0c8426ae5e493d00db6a77/1k8ke8eq8';
-s1.charset='UTF-8';
-s1.setAttribute('crossorigin','*');
-s0.parentNode.insertBefore(s1,s0);
-})();
-</script>
-<!--End of Tawk.to Script-->
-<script>
-/* Privacy reminder shown every time the support chat is opened. */
-(function(){var t;function box(){var b=document.getElementById('chat-privacy');if(b)return b;b=document.createElement('div');b.id='chat-privacy';b.setAttribute('role','status');b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:5.5rem;max-width:min(92vw,26rem);background:#fff8e1;color:#4a3b00;border:1px solid #e0b400;border-radius:.6rem;padding:.7rem .9rem;font:.9rem/1.35 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:2147483000;display:none';b.textContent='Privacy reminder: do not share your password, PIN or ID number in the chat. The group will never ask for them.';document.body.appendChild(b);return b}
-Tawk_API.onChatMaximized=function(){var b=box();b.style.display='block';clearTimeout(t);t=setTimeout(function(){b.style.display='none'},12000)};
-Tawk_API.onChatMinimized=Tawk_API.onChatHidden=function(){var b=document.getElementById('chat-privacy');if(b)b.style.display='none'}})();
 </script>
 </body>
 </html>
