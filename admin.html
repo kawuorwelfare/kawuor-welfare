@@ -54,7 +54,7 @@ dialog{border:1px solid var(--line);border-radius:1rem;background:var(--surface)
 .stmt thead th{border-bottom:1px solid currentColor;padding-bottom:.35rem;font-weight:700}
 .stmt tr.sec td{padding-top:1rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}.stmt tr.ln td:first-child{padding-left:1.4rem}
 .stmt tr.tot td,.stmt tr.fin td{font-weight:700}.stmt tr.tot td.n{border-top:1px solid currentColor}.stmt tr.fin td.n{border-top:1px solid currentColor;border-bottom:3px double currentColor}.stmt tr.gap td{padding:.6rem 0}
-.stmt tbody.mb{break-inside:avoid}.stmt tr.mh td{font-weight:700;font-size:1rem;padding-top:1.4rem;border-bottom:2px solid currentColor}.printonly{display:none}@media print{.printonly{display:block}}.sig{display:flex;gap:1.5rem;margin-top:2.4rem;font-size:.8rem}.sig>div{flex:1}.sig .ln.nl{border-bottom:0}.sig .ln{display:block;border-bottom:1px solid currentColor;height:1.6rem;margin-bottom:.25rem}.stamp{font-size:.75rem;color:var(--muted);margin:1rem 0 0}
+.stmt tbody.mb{break-inside:avoid}.stmt tr.note td{font-size:.78rem;font-style:italic;color:var(--muted);padding:0 0 .25rem 1.2rem}.stmt tr.mh td{font-weight:700;font-size:1rem;padding-top:1.4rem;border-bottom:2px solid currentColor}.printonly{display:none}@media print{.printonly{display:block}}.sig{display:flex;gap:1.5rem;margin-top:2.4rem;font-size:.8rem}.sig>div{flex:1}.sig .ln.nl{border-bottom:0}.sig .ln{display:block;border-bottom:1px solid currentColor;height:1.6rem;margin-bottom:.25rem}.stamp{font-size:.75rem;color:var(--muted);margin:1rem 0 0}
 tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
 .rep tfoot td{font-weight:700;border-top:1px solid currentColor}
 @media print{.scroll{overflow:visible!important}.rep table th,.rep table td{font-size:.72rem;padding:.25rem .35rem}.stmt th,.stmt td{padding:.1rem 0;font-size:.85rem}.stmt tr.sec td{padding-top:.6rem}.stmt tr.gap td{padding:.3rem 0}.sig{margin-top:1.6rem;page-break-inside:avoid}.rhd{margin-bottom:.7rem}.rhd img{height:2.8rem}}
@@ -286,6 +286,40 @@ const CT={bereavement:'Bereavement',medical:'Medical',education:'Education',emer
 const CATS=['Bereavement support','Medical assistance','Education support','Meetings','Administration','Other'];
 let editCase=null,editExp=null,editAnn=null,expF={from:'',to:'',cat:''},caseF='',hasKind=false;
 
+let poCase=null;
+const PK={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense paid by the Treasurer',other:'Other use of case funds'};
+async function payoutsUI(cases){
+  const box=$('cpo'),pr=await db.from('case_payouts').select('*').order('paid_on').order('created_at');
+  if(pr.error){box.innerHTML='<div class="card"><h2>Accounting for collected money</h2><p class="muted">Run the file supabase-case-accounts.sql in Supabase first (it creates the place where these records are kept), then reload this page.</p></div>';return}
+  if(!cases.length){box.innerHTML='';return}
+  if(!poCase||!cases.find(c=>c.id===poCase))poCase=cases[0].id;
+  const c=cases.find(c=>c.id===poCase),mine=pr.data.filter(p=>p.case_id===poCase),coll=Number(c.collected||0),out=mine.reduce((a,p)=>a+Number(p.amount),0),bal=coll-out;
+  box.innerHTML=`<div class="card"><h2>Accounting for collected money</h2><p class="muted">Record how the money collected for a case was used: sent to the beneficiary, or spent by the Treasurer on funeral and support expenses. Attach the M-Pesa message or a note.</p>
+   <div class="grid2"><div><label for="po-c">Welfare case</label><select id="po-c">${cases.map(x=>`<option value="${x.id}"${x.id===poCase?' selected':''}>${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')}</select></div></div>
+   <div class="stats" style="margin:.8rem 0"><div class="stat"><small>Collected</small><b>${money(coll)}</b></div><div class="stat"><small>Used so far</small><b>${money(out)}</b></div><div class="stat"><small>${bal<0?'Overspent':'Balance still held'}</small><b>${money(Math.abs(bal))}</b></div></div>
+   <form id="f-po"><div class="grid2">
+   <div><label for="po-d">Date paid</label><input id="po-d" type="date" value="${today()}" required></div>
+   <div><label for="po-k">What was it used for</label><select id="po-k">${Object.entries(PK).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
+   <div><label for="po-a">Amount (KSh)</label><input id="po-a" type="number" min="0.01" step="any" required></div>
+   <div><label for="po-m">Paid by</label><select id="po-m"><option value="mpesa">M-Pesa</option><option value="cash">Cash</option></select></div>
+   <div><label for="po-r">M-Pesa code or receipt number</label><input id="po-r"></div>
+   <div><label for="po-t">Paid to (name)</label><input id="po-t" value="${esc(c.beneficiary_name)}"></div></div>
+   <label for="po-ds">What it was for (short)</label><input id="po-ds" placeholder="e.g. coffin, transport, mortuary, cash to the family">
+   <label for="po-ms">Message attached (paste the M-Pesa message or write a note)</label><textarea id="po-ms" rows="3"></textarea>
+   <button type="submit">Save</button> <button type="button" id="po-bal" class="ghost">Fill in the remaining balance</button> <button type="button" id="po-print" class="ghost">Print case account</button></form></div>
+   <div class="card"><h2>How this case's money was used</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Used for</th><th>Paid by</th><th>Paid to</th><th>Amount</th><th></th></tr></thead><tbody>${mine.map(p=>`<tr><td>${fdate(p.paid_on)}</td><td style="white-space:normal">${PK[p.kind]}${p.description?'<br><span class="muted">'+esc(p.description)+'</span>':''}${p.message_text?'<br><span class="muted">Message: '+esc(p.message_text)+'</span>':''}</td><td>${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?'<br>'+esc(p.reference):''}</td><td>${esc(p.paid_to||'')}</td><td>${money(p.amount)}</td><td><button class="sm danger" data-pod="${p.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Nothing recorded yet.</td></tr>'}</tbody><tfoot><tr><th colspan="4">Total used</th><th>${money(out)}</th><th></th></tr></tfoot></table></div></div>`;
+  $('po-c').onchange=()=>{poCase=$('po-c').value;payoutsUI(cases)};
+  $('po-bal').onclick=()=>{if(bal>0){$('po-a').value=bal;$('po-k').value='beneficiary';if(!$('po-ds').value)$('po-ds').value='Balance of the money collected'}else say('There is no balance left for this case.')};
+  $('po-print').onclick=()=>{goTab('rep');$('rt').value='caseacct';$('rt').onchange();$('rcase').value=poCase;$('f-rep').requestSubmit()};
+  $('f-po').onsubmit=e=>{e.preventDefault();run(async()=>{
+    const a=+$('po-a').value,m=$('po-m').value,ref=$('po-r').value.trim(),msg=$('po-ms').value.trim();
+    if(!(a>0))throw new Error('Enter the amount.');
+    if(m==='mpesa'&&!ref&&!msg)throw new Error('For M-Pesa, enter the M-Pesa code or paste the message.');
+    if(a>bal+0.004&&!confirm(`This is more than the balance held for this case (${money(Math.max(bal,0))}). Save anyway?`))return;
+    const r=await db.from('case_payouts').insert({case_id:poCase,paid_on:$('po-d').value,kind:$('po-k').value,amount:a,method:m,reference:ref||null,paid_to:$('po-t').value.trim()||null,description:$('po-ds').value.trim()||null,message_text:msg||null});if(r.error)throw r.error;
+    say('Saved.');await casesTab()})};
+  document.querySelectorAll('[data-pod]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this record?'))return;const r=await db.from('case_payouts').delete().eq('id',b.dataset.pod);if(r.error)throw r.error;say('Deleted.');await casesTab()}));
+}
 async function casesTab(){
   const{data,error}=await db.from('v_case_progress').select('*').order('status').order('case_date',{ascending:false});if(error)throw error;
   const wk=await db.from('welfare_cases').select('id,beneficiary_kind');hasKind=!wk.error;
@@ -302,7 +336,8 @@ async function casesTab(){
    <button type="submit">${x.id?'Save changes':'Create case'}</button>${x.id?' <button type="button" id="cx" class="ghost">Cancel</button>':''}</form></div>
    <div class="card"><h2>All welfare cases</h2><div class="grid2"><div><label for="cf">Show</label><select id="cf"><option value="">All cases</option><option value="open"${caseF==='open'?' selected':''}>Open</option><option value="closed"${caseF==='closed'?' selected':''}>Closed</option></select></div></div><p class="muted">To record a contribution to a case, use the Payments tab and choose the case.</p><div class="scroll"><table><thead><tr><th>Case</th><th>Type</th><th>Date</th><th>Target</th><th>Collected</th><th>Remaining</th><th>Status</th><th></th></tr></thead><tbody>
    ${list.map(c=>`<tr><td>${esc(c.title)}<br><span class="muted">${esc(c.beneficiary_name)}</span></td><td>${CT[c.case_type]}${c.case_type==='bereavement'&&c.beneficiary_kind==='child'?' (child)':''}</td><td>${fdate(c.case_date)}</td><td>${c.target_amount?money(c.target_amount):'None'}</td><td>${money(c.collected)}${c.percent!=null?` (${c.percent}%)`:''}</td><td>${c.remaining!=null?money(c.remaining):''}</td><td>${tag(c.status)}</td>
-   <td><button class="sm ghost" data-ce="${c.id}">Edit</button> <button class="sm ghost" data-cv="${c.id}">Contributions</button> <button class="sm" data-cs="${c.id}" data-st="${c.status}">${c.status==='open'?'Close':'Reopen'}</button> <button class="sm danger" data-cdel="${c.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">No cases yet.</td></tr>'}</tbody></table></div></div><div id="cc"></div>`;
+   <td><button class="sm ghost" data-ce="${c.id}">Edit</button> <button class="sm ghost" data-cv="${c.id}">Contributions</button> <button class="sm" data-cs="${c.id}" data-st="${c.status}">${c.status==='open'?'Close':'Reopen'}</button> <button class="sm danger" data-cdel="${c.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">No cases yet.</td></tr>'}</tbody></table></div></div><div id="cpo"></div><div id="cc"></div>`;
+  await payoutsUI(data);
   $('f-case').onsubmit=e=>{e.preventDefault();run(async()=>{
     const row={case_type:$('ct').value,beneficiary_name:$('cb').value.trim(),title:$('cti').value.trim(),details:$('cdt').value.trim(),case_date:$('cd').value,target_amount:$('cg').value?+$('cg').value:null};
     if(row.case_type==='bereavement'){if(hasKind)row.beneficiary_kind=$('ck').value;else if($('ck').value==='child')throw new Error('Run the supabase-welfare-targets.sql file in Supabase first, then save this child case again.')}
@@ -453,23 +488,6 @@ const REP={
   const rows=(await fetchAll(()=>db.from('other_income').select('*').gte('received_on',f.from).lte('received_on',f.to).order('received_on').order('id'))).map(r=>[r.received_on,OT[r.source_type],r.source_name||'',r.amount,r.method||'',r.reference||'',r.notes||'']);
   return{cols:[['Date','d'],['Type'],['From'],['Amount','m'],['Method'],['Reference'],['Notes']],rows,totals:['Total',null,null,sum(rows,3),null,null,null],desc:range(f)}}},
 
- monthinc:{t:'Monthly income and expenditure',u:'Year',run:async f=>{
-  const y=+f.year,N=x=>Number(x||0);
-  const[pay,ex,oi,pr]=await Promise.all([
-   fetchAll(()=>db.from('v_admin_payments').select('kind,amount,paid_on,case_id').eq('status','approved').gte('paid_on',y+'-01-01').lte('paid_on',y+'-12-31').order('id')),
-   fetchAll(()=>db.from('expenses').select('amount,spent_on').gte('spent_on',y+'-01-01').lte('spent_on',y+'-12-31').order('id')),
-   fetchAll(()=>db.from('other_income').select('amount,received_on,source_type').gte('received_on',y+'-01-01').lte('received_on',y+'-12-31').order('id')),
-   rpc('admin_income_expenditure',{p_from:'1900-01-01',p_to:(y-1)+'-12-31'})]);
-  const sumT=a=>(a||[]).reduce((t,x)=>t+N(x.total),0),bf=sumT(pr.income)+sumT((pr.other||[]).filter(x=>x.type!=='opening_balance'))-sumT(pr.expenses);
-  const mi=d=>+String(d).slice(5,7)-1,B=Array.from({length:12},()=>({c:0,r:0,i:0,s:0,o:0,e:0}));
-  pay.filter(p=>!p.case_id).forEach(p=>{const b=B[mi(p.paid_on)],a=N(p.amount),k=p.kind;if(k==='monthly')b.c+=a;else if(k==='registration'||k==='reregistration')b.r+=a;else if(k==='reinstatement')b.i+=a;else if(k==='special')b.s+=a;else b.o+=a});
-  oi.filter(x=>x.source_type!=='opening_balance').forEach(x=>{B[mi(x.received_on)].o+=N(x.amount)});
-  ex.forEach(x=>{B[mi(x.spent_on)].e+=N(x.amount)});
-  let bal=bf;const rows=[['Balance brought forward',null,null,null,null,null,null,null,null,bf]];
-  B.forEach((b,i)=>{const ti=b.c+b.r+b.i+b.s+b.o,net=ti-b.e;bal+=net;rows.push([MON[i]+' '+y,b.c,b.r,b.i,b.s,b.o,ti,b.e,net,bal])});
-  const body=rows.slice(1);
-  return{cols:[['Month'],['Monthly contributions','m'],['Registration fees','m'],['Reinstatement and support','m'],['Special contributions','m'],['Other income','m'],['Total income','m'],['Expenditure','m'],['Surplus / (deficit)','m'],['Closing balance','m']],rows,
-   totals:['Total for the year',sum(body,1),sum(body,2),sum(body,3),sum(body,4),sum(body,5),sum(body,6),sum(body,7),sum(body,8),bal],desc:'Year '+y+' · welfare case contributions are held in case funds and are not included here'}}},
  memgrid:{t:'Member contributions by month',u:'Year, member (optional)',run:async f=>{
   const y=+f.year,d=await fetchAll(monthsQ(f,y+'-01-01',y+'-12-01')),m=new Map();
   d.forEach(r=>{const k=r.membership_id;if(!m.has(k))m.set(k,{n:r.number,w:r.full_name,p:Array(12).fill(0)});m.get(k).p[+String(r.period).slice(5,7)-1]+=Number(r.paid||0)});
@@ -481,8 +499,9 @@ const REP={
   [...mm.values()].sort((a,b)=>String(a.n).localeCompare(String(b.n))).forEach(o=>{let sd=0,sp=0;o.r.sort((a,b)=>a.period<b.period?-1:1).forEach(r=>{const bl=Math.max(r.due_amount-r.paid,0);rows.push([o.n,o.w,r.period,r.due_amount,r.paid,bl]);sd+=+r.due_amount;sp+=+r.paid;n++});
    rows.push(['','Total for '+o.w+' ('+o.r.length+' month'+(o.r.length===1?'':'s')+')','',sd,sp,sd-sp]);gd+=sd;gp+=sp;gb+=sd-sp});
   return{cols:[['No.'],['Name'],['Month','mo'],['Due','m'],['Paid','m'],['Arrears','m']],rows,totals:['Grand total ('+mm.size+' member'+(mm.size===1?'':'s')+', '+n+' month'+(n===1?'':'s')+')',null,null,gd,gp,gb],desc:'As at '+fdate(today())+' · all months that have ended and are not fully paid'}}},
- monthstmt:{t:'Monthly statement (b/f, income, expenditure, c/f)',u:'Year, month (optional)',run:async f=>{
-  const y=+f.year,N=x=>Number(x||0),OI={well_wisher:'Well-wisher donations',donor:'Donor contributions',investment_return:'Return on investment',other:'Other income'};
+ monthstmt:{t:'Monthly statement (b/f, income, expenditure, c/f)',u:'Year and month (choose the month)',run:async f=>{
+  if(!f.month)throw new Error('Choose the Month (and Year) for this report.');
+  const FULL=['January','February','March','April','May','June','July','August','September','October','November','December'],y=+f.year,N=x=>Number(x||0),OI={well_wisher:'Well-wisher donations',donor:'Donor contributions',investment_return:'Return on investment',other:'Other income'};
   const[pay,ex,oi,pr]=await Promise.all([
    fetchAll(()=>db.from('v_admin_payments').select('kind,amount,paid_on,case_id').eq('status','approved').gte('paid_on',y+'-01-01').lte('paid_on',y+'-12-31').order('id')),
    fetchAll(()=>db.from('expenses').select('amount,spent_on,category').gte('spent_on',y+'-01-01').lte('spent_on',y+'-12-31').order('id')),
@@ -500,11 +519,25 @@ const REP={
    const ti=[...inc.values()].reduce((a,b)=>a+b,0),te=[...exm.values()].reduce((a,b)=>a+b,0),bf=bal,cf=bf+ti-te,nm=MON[i]+' '+y;bal=cf;
    if(only!==null&&only!==i)continue;
    const order=[...RL_ORDER()].filter(l=>inc.has(l)),rest=[...inc.keys()].filter(l=>!order.includes(l)),il=[...order,...rest].map(l=>[l,inc.get(l)]),el=[...exm].sort((a,b)=>a[0].localeCompare(b[0]));
-   L.push({c:'mh',t:nm},{c:'head',t:'Balance brought forward ('+(i?MON[i-1]+' '+y:'31 Dec '+(y-1))+')',v:bf},{c:'sec',t:'Income'},...il.map(([t,v])=>({c:'ln',t,v})),...(il.length?[]:[{c:'ln',t:'No income recorded',v:0}]),{c:'tot',t:'Total income',v:ti},
+   if(only===null)L.push({c:'mh',t:nm});L.push({c:'head',t:'Balance brought forward ('+(i?MON[i-1]+' '+y:'31 Dec '+(y-1))+')',v:bf},{c:'sec',t:'Income'},...il.map(([t,v])=>({c:'ln',t,v})),...(il.length?[]:[{c:'ln',t:'No income recorded',v:0}]),{c:'tot',t:'Total income',v:ti},
      {c:'sec',t:'Expenditure'},...el.map(([t,v])=>({c:'ln',t,v})),...(el.length?[]:[{c:'ln',t:'No expenditure recorded',v:0}]),{c:'tot',t:'Total expenditure',v:te},
      {c:'fin',t:'Balance carried forward to '+(i<11?MON[i+1]+' '+y:'1 Jan '+(y+1)),v:cf});
    rows.push([nm,'Balance brought forward',bf],...il.map(([t,v])=>[nm,'Income: '+t,v]),[nm,'Total income',ti],...el.map(([t,v])=>[nm,'Expenditure: '+t,v]),[nm,'Total expenditure',te],[nm,'Balance carried forward',cf]);tI+=ti;tE+=te}
-  return{cols:[['Month'],['Item'],['Amount','m']],rows,totals:null,desc:'Year '+y,stmt:{title:'Monthly statement of income and expenditure',period:'Year '+y+(only!==null?' · '+MON[only]:'')+' · welfare case contributions are held in case funds and are not included',L,sub:true}}}},
+  if(!L.length)throw new Error('That month has not started yet.');
+  return{cols:[['Month'],['Item'],['Amount','m']],rows,totals:null,desc:'Year '+y,stmt:{title:'Statement of income and expenditure: '+FULL[only]+' '+y,period:'For the month of '+FULL[only]+' '+y,L,sub:true}}}},
+ caseacct:{t:'Welfare case accounts (collected and how used)',u:'Welfare case, or From and to dates (case date)',run:async f=>{
+  const N=x=>Number(x||0),cs=await fetchAll(()=>{let b=db.from('v_case_progress').select('id,title,beneficiary_name,case_date,collected').order('case_date').order('id');return f.case?b.eq('id',f.case):b.gte('case_date',f.from).lte('case_date',f.to)});
+  const po=await fetchAll(()=>db.from('case_payouts').select('*').order('paid_on').order('created_at')),L=[],rows=[];let gC=0,gO=0;
+  for(const c of cs){const mine=po.filter(p=>p.case_id===c.id),coll=N(c.collected),out=mine.reduce((a,p)=>a+N(p.amount),0),bal=coll-out,nm=`${c.title} (${c.beneficiary_name}, ${fdate(c.case_date)})`;
+   L.push({c:'mh',t:nm},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
+   rows.push([nm,'Total collected',coll]);
+   mine.forEach(p=>{const t=`${fdate(p.paid_on)} · ${PK[p.kind]} · ${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?' '+p.reference:''}${p.paid_to?' · to '+p.paid_to:''}${p.description?' · '+p.description:''}`;
+     L.push({c:'ln',t,v:N(p.amount)});if(p.message_text)L.push({c:'note',t:'Message: '+p.message_text});rows.push([nm,t+(p.message_text?' | Message: '+p.message_text:''),-N(p.amount)])});
+   if(!mine.length)L.push({c:'ln',t:'Nothing recorded as used yet',v:0});
+   L.push({c:'tot',t:'Total used',v:out},{c:'fin',t:bal<0?'Overspent (to be covered)':'Balance held for this case',v:bal});rows.push([nm,bal<0?'Overspent':'Balance held',bal]);gC+=coll;gO+=out}
+  if(cs.length>1)L.push({c:'mh',t:'Summary of all cases listed'},{c:'ln',t:'Total collected',v:gC},{c:'ln',t:'Total used',v:gO},{c:'fin',t:'Balance held',v:gC-gO});
+  if(!cs.length)throw new Error('No welfare cases found for these filters.');
+  return{cols:[['Welfare case'],['Item'],['Amount','m']],rows,totals:null,desc:f.case?'Single case':range(f),stmt:{title:'Welfare case accounts: money collected and how it was used',period:f.case?'Case account as at '+fdate(today()):range(f)+' (case date) · as at '+fdate(today()),L,sub:true}}}},
  income:{t:'Statement of income and expenditure',u:'From and to dates',run:async f=>{
   // The period itself, and everything before it (so the closing balance of earlier years is brought forward). Nothing is entered by hand.
   const dayBefore=(()=>{const d=new Date(f.from+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})();
@@ -525,8 +558,8 @@ const REP={
     RIK.forEach(([k,l])=>{if(pt[k])L.push({c:'ln',t:l,v:pt[k]})});if(pt.other)L.push({c:'ln',t:'Not itemised',v:pt.other});
     L.push({c:'tot',t:'Total reinstatement and support',v:pt.total});
     if(Math.abs(pt.total-rIncome)>0.005)L.push({c:'ln',t:'Unreconciled difference to income above',v:pt.total-rIncome})}
-  const cr=N(r.case_received),cd=N(r.case_disbursed);
-  if(cr||cd)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum)'},{c:'ln',t:'Contributions received for welfare cases',v:cr},{c:'ln',t:'Less: paid to beneficiaries',v:cd},{c:'tot',t:'Net movement for the period',v:cr-cd});
+  const cr=N(r.case_received);let cd=N(r.case_disbursed);try{cd=(await fetchAll(()=>db.from('case_payouts').select('amount').gte('paid_on',f.from).lte('paid_on',f.to).order('id'))).reduce((a,x)=>a+N(x.amount),0)}catch(e){}
+  if(cr||cd)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum)'},{c:'ln',t:'Contributions received for welfare cases',v:cr},{c:'ln',t:'Less: paid out (beneficiaries and funeral/support expenses)',v:cd},{c:'tot',t:'Net movement for the period',v:cr-cd});
   let sec='';const rows=[];L.forEach(x=>{if(x.c==='sec')sec=x.t;else if(x.v!==undefined)rows.push([x.c==='fin'||x.c==='head'||x.t.startsWith('Surplus')?'Result':sec,x.t,x.v])});
   return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f),stmt:{title:'Statement of income and expenditure',period:'For the period '+range(f),L}}}}
 };
@@ -553,13 +586,14 @@ async function repTab(){
      <div><label for="rf">From</label><input id="rf" type="date" value="${y}-01-01"></div><div><label for="rto">To</label><input id="rto" type="date" value="${today()}"></div>
      <div><label for="ry">Year</label><select id="ry">${yrs}</select></div>
      <div><label for="rmo">Month</label><select id="rmo"><option value="">All months</option>${MON.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('')}</select></div>
-     <div><label for="rmem">Member</label><select id="rmem"></select></div>
+     <div><label for="rmem">Member</label><select id="rmem"></select></div><div><label for="rcase">Welfare case (case accounts only)</label><select id="rcase"></select></div>
      <div><label for="rc2">Category (expenses only)</label><input id="rc2"></div></div><button type="submit">Show report</button></form></div><div id="rout"></div>`;
     const hint=()=>$('ru').textContent='Uses: '+REP[$('rt').value].u;$('rt').onchange=hint;hint();
     $('f-rep').onsubmit=e=>{e.preventDefault();run(async()=>{const k=$('rt').value;
-      const f={from:$('rf').value,to:$('rto').value,year:$('ry').value,month:$('rmo').value,member:$('rmem').value,cat:$('rc2').value.trim()};
+      const f={from:$('rf').value,to:$('rto').value,year:$('ry').value,month:$('rmo').value,member:$('rmem').value,cat:$('rc2').value.trim(),case:$('rcase').value};
       if(f.from>f.to)throw new Error('The From date must be before the To date.');
       drawRep(k,await REP[k].run(f))})}}
+  {const cc=$('rcase').value,cl=await db.from('v_case_progress').select('id,title,beneficiary_name').order('case_date',{ascending:false});$('rcase').innerHTML='<option value="">All cases in the date range</option>'+(cl.data||[]).map(c=>`<option value="${c.id}">${esc(c.title)} (${esc(c.beneficiary_name)})</option>`).join('');$('rcase').value=cc}
   const cur=$('rmem').value;
   $('rmem').innerHTML='<option value="">All members</option>'+members.map(m=>`<option value="${esc(m.member_id)}">${esc(m.full_name)}${m.number?' ('+esc(m.number)+')':''}</option>`).join('');$('rmem').value=cur}
 
