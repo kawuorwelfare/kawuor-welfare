@@ -54,7 +54,7 @@ dialog{border:1px solid var(--line);border-radius:1rem;background:var(--surface)
 .stmt thead th{border-bottom:1px solid currentColor;padding-bottom:.35rem;font-weight:700}
 .stmt tr.sec td{padding-top:1rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}.stmt tr.ln td:first-child{padding-left:1.4rem}
 .stmt tr.tot td,.stmt tr.fin td{font-weight:700}.stmt tr.tot td.n{border-top:1px solid currentColor}.stmt tr.fin td.n{border-top:1px solid currentColor;border-bottom:3px double currentColor}.stmt tr.gap td{padding:.6rem 0}
-.printonly{display:none}@media print{.printonly{display:block}}.sig{display:flex;gap:1.5rem;margin-top:2.4rem;font-size:.8rem}.sig>div{flex:1}.sig .ln{display:block;border-bottom:1px solid currentColor;height:1.6rem;margin-bottom:.25rem}.stamp{font-size:.75rem;color:var(--muted);margin:1rem 0 0}
+.stmt tbody.mb{break-inside:avoid}.stmt tr.mh td{font-weight:700;font-size:1rem;padding-top:1.4rem;border-bottom:2px solid currentColor}.printonly{display:none}@media print{.printonly{display:block}}.sig{display:flex;gap:1.5rem;margin-top:2.4rem;font-size:.8rem}.sig>div{flex:1}.sig .ln{display:block;border-bottom:1px solid currentColor;height:1.6rem;margin-bottom:.25rem}.stamp{font-size:.75rem;color:var(--muted);margin:1rem 0 0}
 tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
 .rep tfoot td{font-weight:700;border-top:1px solid currentColor}
 @media print{.scroll{overflow:visible!important}.rep table th,.rep table td{font-size:.72rem;padding:.25rem .35rem}.stmt th,.stmt td{padding:.1rem 0;font-size:.85rem}.stmt tr.sec td{padding-top:.6rem}.stmt tr.gap td{padding:.3rem 0}.sig{margin-top:1.6rem;page-break-inside:avoid}.rhd{margin-bottom:.7rem}.rhd img{height:2.8rem}}
@@ -382,6 +382,7 @@ const grp=(rows,fn)=>{const m=new Map();rows.forEach(r=>{if(!m.has(r.membership_
 const monthsQ=(f,fromP,toP)=>()=>{let b=db.from('v_report_months').select('*').order('period').order('membership_id');if(fromP)b=b.gte('period',fromP);if(toP)b=b.lte('period',toP);if(f.member)b=b.eq('member_id',f.member);return b};
 const payQ=(f,kind)=>()=>{let b=db.from('v_admin_payments').select('*').eq('kind',kind).eq('status','approved').gte('paid_on',f.from).lte('paid_on',f.to).order('paid_on').order('id');if(f.member)b=b.eq('member_id',f.member);return b};
 const range=f=>fdate(f.from)+' to '+fdate(f.to);
+const RL_ORDER=()=>['monthly','registration','reinstatement','special'].map(k=>RL[k]);
 const REP={
  register:{t:'Membership register',u:'Member (optional)',run:async f=>{
   const d=(await fetchAll(()=>db.from('v_admin_members').select('*').order('full_name').order('member_id'))).filter(r=>!f.member||r.member_id===f.member);
@@ -480,6 +481,30 @@ const REP={
   [...mm.values()].sort((a,b)=>String(a.n).localeCompare(String(b.n))).forEach(o=>{let sd=0,sp=0;o.r.sort((a,b)=>a.period<b.period?-1:1).forEach(r=>{const bl=Math.max(r.due_amount-r.paid,0);rows.push([o.n,o.w,r.period,r.due_amount,r.paid,bl]);sd+=+r.due_amount;sp+=+r.paid;n++});
    rows.push(['','Total for '+o.w+' ('+o.r.length+' month'+(o.r.length===1?'':'s')+')','',sd,sp,sd-sp]);gd+=sd;gp+=sp;gb+=sd-sp});
   return{cols:[['No.'],['Name'],['Month','mo'],['Due','m'],['Paid','m'],['Arrears','m']],rows,totals:['Grand total ('+mm.size+' member'+(mm.size===1?'':'s')+', '+n+' month'+(n===1?'':'s')+')',null,null,gd,gp,gb],desc:'As at '+fdate(today())+' · all months that have ended and are not fully paid'}}},
+ monthstmt:{t:'Monthly statement (b/f, income, expenditure, c/f)',u:'Year, month (optional)',run:async f=>{
+  const y=+f.year,N=x=>Number(x||0),OI={well_wisher:'Well-wisher donations',donor:'Donor contributions',investment_return:'Return on investment',other:'Other income'};
+  const[pay,ex,oi,pr]=await Promise.all([
+   fetchAll(()=>db.from('v_admin_payments').select('kind,amount,paid_on,case_id').eq('status','approved').gte('paid_on',y+'-01-01').lte('paid_on',y+'-12-31').order('id')),
+   fetchAll(()=>db.from('expenses').select('amount,spent_on,category').gte('spent_on',y+'-01-01').lte('spent_on',y+'-12-31').order('id')),
+   fetchAll(()=>db.from('other_income').select('amount,received_on,source_type').gte('received_on',y+'-01-01').lte('received_on',y+'-12-31').order('id')),
+   rpc('admin_income_expenditure',{p_from:'1900-01-01',p_to:(y-1)+'-12-31'})]);
+  const sumT=a=>(a||[]).reduce((t,x)=>t+N(x.total),0);
+  let bal=sumT(pr.income)+sumT((pr.other||[]).filter(x=>x.type!=='opening_balance'))-sumT(pr.expenses);
+  const mi=d=>+String(d).slice(5,7)-1,ty=+today().slice(0,4),last=y<ty?11:y===ty?+today().slice(5,7)-1:-1,only=f.month?+f.month-1:null;
+  const ORD=['monthly','registration','reinstatement','special'],L=[],rows=[];let tI=0,tE=0;const open0=bal;
+  for(let i=0;i<=last;i++){
+   const inc=new Map(),exm=new Map();
+   pay.filter(p=>!p.case_id&&mi(p.paid_on)===i).forEach(p=>{const k=p.kind==='reregistration'?'registration':p.kind,l=RL[k]||'Other receipts';inc.set(l,(inc.get(l)||0)+N(p.amount))});
+   oi.filter(x=>x.source_type!=='opening_balance'&&mi(x.received_on)===i).forEach(x=>{const l=OI[x.source_type]||OT[x.source_type]||'Other income';inc.set(l,(inc.get(l)||0)+N(x.amount))});
+   ex.filter(x=>mi(x.spent_on)===i).forEach(x=>{const l=x.category||'Other expenses';exm.set(l,(exm.get(l)||0)+N(x.amount))});
+   const ti=[...inc.values()].reduce((a,b)=>a+b,0),te=[...exm.values()].reduce((a,b)=>a+b,0),bf=bal,cf=bf+ti-te,nm=MON[i]+' '+y;bal=cf;
+   if(only!==null&&only!==i)continue;
+   const order=[...RL_ORDER()].filter(l=>inc.has(l)),rest=[...inc.keys()].filter(l=>!order.includes(l)),il=[...order,...rest].map(l=>[l,inc.get(l)]),el=[...exm].sort((a,b)=>a[0].localeCompare(b[0]));
+   L.push({c:'mh',t:nm},{c:'head',t:'Balance brought forward ('+(i?MON[i-1]+' '+y:'31 Dec '+(y-1))+')',v:bf},{c:'sec',t:'Income'},...il.map(([t,v])=>({c:'ln',t,v})),...(il.length?[]:[{c:'ln',t:'No income recorded',v:0}]),{c:'tot',t:'Total income',v:ti},
+     {c:'sec',t:'Expenditure'},...el.map(([t,v])=>({c:'ln',t,v})),...(el.length?[]:[{c:'ln',t:'No expenditure recorded',v:0}]),{c:'tot',t:'Total expenditure',v:te},
+     {c:'fin',t:'Balance carried forward to '+(i<11?MON[i+1]+' '+y:'1 Jan '+(y+1)),v:cf});
+   rows.push([nm,'Balance brought forward',bf],...il.map(([t,v])=>[nm,'Income: '+t,v]),[nm,'Total income',ti],...el.map(([t,v])=>[nm,'Expenditure: '+t,v]),[nm,'Total expenditure',te],[nm,'Balance carried forward',cf]);tI+=ti;tE+=te}
+  return{cols:[['Month'],['Item'],['Amount','m']],rows,totals:null,desc:'Year '+y,stmt:{title:'Monthly statement of income and expenditure',period:'Year '+y+(only!==null?' · '+MON[only]:'')+' · welfare case contributions are held in case funds and are not included',L,sub:true}}}},
  income:{t:'Statement of income and expenditure',u:'From and to dates',run:async f=>{
   // The period itself, and everything before it (so the closing balance of earlier years is brought forward). Nothing is entered by hand.
   const dayBefore=(()=>{const d=new Date(f.from+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})();
@@ -513,7 +538,7 @@ function drawRep(k,r){
   const tools='<div class="noprint rtools"><button id="rprint" class="ghost sm">Print</button> <button id="rcsv" class="sm">Download CSV</button></div>',
     sign=`${signHtml()}<p class="stamp">Printed ${fdate(today())}</p>`;
   if(r.stmt){const s=r.stmt;
-    $('rout').innerHTML=`<div class="card">${tools}<div class="stmt">${rHead(s.title,s.period)}<table><thead><tr><th></th><th class="n">KSh</th></tr></thead><tbody>${s.L.map(x=>x.c==='gap'?'<tr class="gap"><td colspan="2"></td></tr>':`<tr class="${x.c}"><td>${esc(x.t)}</td><td class="n">${x.v===undefined?'':acc(x.v)}</td></tr>`).join('')}</tbody></table>${sign}</div></div>`}
+    $('rout').innerHTML=`<div class="card">${tools}<div class="stmt">${rHead(s.title,s.period)}<table><thead><tr><th></th><th class="n">KSh</th></tr></thead>${(s.sub?s.L.reduce((g,x)=>{if(x.c==='mh'||!g.length)g.push([]);g[g.length-1].push(x);return g},[]):[s.L]).map(g=>`<tbody class="mb">${g.map(x=>x.c==='gap'?'<tr class="gap"><td colspan="2"></td></tr>':x.c==='mh'?`<tr class="mh"><td colspan="2">${esc(x.t)}</td></tr>`:`<tr class="${x.c}"><td>${esc(x.t)}</td><td class="n">${x.v===undefined?'':acc(x.v)}</td></tr>`).join('')}</tbody>`).join('')}</table>${sign}</div></div>`}
   else{
     const tr=(cells)=>`<tr${String(cells[1]).startsWith('Total for ')?' class="subt"':''}>${cells.map((v,i)=>{const t=r.cols[i][1];return `<td${['m','n','d','k'].includes(t)?` style="${['m','n','k'].includes(t)?'text-align:right;':''}white-space:nowrap"`:''}>${fm(t,v)}</td>`}).join('')}</tr>`;
     $('rout').innerHTML=`<div class="card">${tools}<div class="rep">${rHead(REP[k].t,r.desc+(r.cols.some(c=>c[1]==='m')?' · Amounts in KSh':''))}<div class="scroll"><table><thead><tr>${r.cols.map(c=>`<th${c[1]==='m'||c[1]==='k'?' style="text-align:right"':''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(tr).join('')||`<tr><td colspan="${r.cols.length}" class="muted">No records for these filters.</td></tr>`}</tbody>${r.totals?`<tfoot>${tr(r.totals)}</tfoot>`:''}</table></div>${sign}</div></div>`}
