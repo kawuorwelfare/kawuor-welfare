@@ -442,10 +442,10 @@ async function eligCheck(id){
   const unmet=cs.filter(c=>c.case_type==='bereavement'&&c.case_date>='2025-01-01'&&msList.some(x=>String(x.joined_on).slice(0,10)<=c.case_date&&(!x.deregistered_on||String(x.deregistered_on).slice(0,10)>=c.case_date))).map(c=>{const req=need(c),p=paidBy[c.id]||0;return{title:c.title,who:c.beneficiary_name,date:c.case_date,req,paid:p,short:req-p}}).filter(o=>o.short>0);
   const full=mo.filter(r=>N(r.due_amount)>0&&N(r.paid)>=N(r.due_amount)).length;
   const sumA=arrears.reduce((a,x)=>a+x.bal,0),sumU=unmet.reduce((a,x)=>a+x.short,0),fine=arrears.length*fineRate;
-  return{m,cur,dereg,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'',account:S.pay_account||'',full,
+  return{m,cur,dereg,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'522533',account:S.pay_account||'7957542',full,
     mo,eligible:!!cur&&!dereg&&!regShort&&!arrears.length&&!unmet.length,completed12:!!cur&&!dereg&&!arrears.length&&full>=12}}
 function memberBlock(r){return `<p><b>Member:</b> ${esc(r.m.full_name)}<br><b>Member No.:</b> ${esc((r.cur&&r.cur.number)||'')}<br><b>ID No.:</b> ${esc(r.m.national_id||'')}</p>`}
-function payBlock(r){return `<p style="margin-top:1rem"><b>How to pay:</b> M-Pesa Paybill number <b>${esc(r.paybill||'(ask an administrator)')}</b>, account number <b>${esc(r.account||'(ask an administrator)')}</b>.</p>`}
+function payBlock(r){return `<p style="margin-top:1rem"><b>How to pay:</b> M-Pesa Paybill number <b>${esc(r.paybill||'522533')}</b>, account number <b>${esc(r.account||'7957542')}</b>.</p>`}
 function eligDoc(r){
   const unmetRows=r.unmet.map(o=>[`${o.title} (${o.who}, ${fdate(o.date)}): target ${money(o.req)}, paid ${money(o.paid)}`,money(o.short)]);
   if(r.eligible)return docShell('Eligibility note: no arrears',`${memberBlock(r)}<p>This is to confirm that the above member has no arrears. Registration fee, monthly contributions and all funeral contributions are up to date, and every contribution target has been met.</p><p><b>The member is eligible for assistance from the group.</b></p>`);
