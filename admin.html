@@ -475,26 +475,16 @@ function eligDoc(r,full){
   const rows=[...regRow,...monthRows,...unmetRows];let total=r.regShort+r.sumA+r.sumU;
   if(r.long){rows.push(['Mandatory fee',money(LONG_MANDATORY)],[`Fine for defaulted months: ${r.arrears.length} × ${money(r.fineRate)}`,money(r.fine)]);total+=LONG_MANDATORY+r.fine}
   return bill('Invoice: arrears due','The member is not yet eligible for assistance. To clear the account, please pay the following.',rows,total)}
-/* Reminder note to a member: overdue months, months not yet due, and what happens next. */
-function noteDoc(r,ahead,limit){
-  const now=curM(),[y,mm]=now.split('-').map(Number),coming=[];
-  if(!r.dereg)for(let i=0;i<=ahead;i++){const d=new Date(Date.UTC(y,mm-1+i,1)).toISOString().slice(0,10),x=r.mo.find(q=>String(q.period).slice(0,7)===d.slice(0,7)),bal=x?Number(x.due_amount)-Number(x.paid):r.monthly;if(bal>0)coming.push({period:d,bal})}
-  const n=r.arrears.length,owed=r.sumA,T=a=>a.reduce((t,x)=>t+x.bal,0),M=v=>'KSh '+Number(v).toLocaleString('en-KE'),mths=k=>k+' month'+(k===1?'':'s');
-  let warn;
-  if(r.dereg)warn=`Your membership has been <b>deregistered</b>, so you are not eligible for assistance. Please ask for your official invoice. You have one month from the day it is first printed to pay your registration and monthly arrears; after that you must re-register (${M(r.rrFee)} plus ${r.rrMonths} months paid in advance). If you are bereaved or have a funeral case, the full reinstatement list applies.`;
-  else if(!n)warn=`You have <b>no overdue monthly contributions</b>. Please keep paying on time to avoid falling into arrears.`;
-  else if(n<=SHORT_LIMIT)warn=`You are <b>${mths(n)}</b> in arrears and are <b>not eligible for assistance</b> until they are paid. Please pay now: once you are more than ${SHORT_LIMIT} months behind, you must also pay a mandatory ${M(LONG_MANDATORY)} and ${M(r.fineRate)} for every defaulted month.`;
-  else warn=`You are <b>${mths(n)}</b> in arrears and are <b>not eligible for assistance</b>. Because you are more than ${SHORT_LIMIT} months behind, you must now also pay a mandatory ${M(LONG_MANDATORY)} and ${M(r.fineRate)} for every defaulted month (${M(r.fine)}). Please pay immediately to avoid <b>deregistration</b>${limit?`, which applies after ${limit} months in a row without payment`:''}.`;
-  const table=(title,help,list)=>list.length?`<h4 style="margin:1rem 0 0">${title}</h4><p style="margin:.2rem 0">${help}</p>${TBL(['Month','Amount (KSh)'],list.map(x=>[fmtM(x.period),money(x.bal)]),['Total',money(T(list))])}`:'';
-  return docShell('Monthly contribution arrears note',`${memberBlock(r)}<p><b>Phone:</b> ${esc(r.m.phone||'')}<br><b>Membership status:</b> ${r.dereg?'Deregistered':'Active'}</p><p>Dear ${esc(r.m.full_name)},</p><p>${warn}</p>
-  ${table('Overdue now','These months have already passed and have not been fully paid. This is your arrears.',r.arrears)}
-  ${r.dereg?'':`<p><b>Total overdue to pay now: ${M(owed)}</b></p>`}
-  ${table('This month and coming months (not yet overdue)','These are <b>not arrears</b> and are not part of the total to pay now. <b>We advise you to pay them in advance so that you are better placed</b> and do not fall behind.',coming)}
-  ${payBlock(r)}<p>If you have already paid, please share your payment message with the office. Thank you.</p>`)}
+/* Note asking a member to pay overdue monthly contributions only. */
+function noteDoc(r){
+  const n=r.arrears.length,owed='KSh '+Number(r.sumA).toLocaleString('en-KE');
+  const ask=!n?'You have <b>no overdue monthly contributions</b>. Thank you for paying on time.':`You have <b>${n} month${n===1?'':'s'}</b> of overdue monthly contributions, totalling <b>${owed}</b>. Please pay these arrears as soon as possible ${r.dereg?'and contact the office about restoring your membership':'to avoid deregistration'}.`;
+  return docShell('Monthly contribution arrears note',`${memberBlock(r)}<p><b>Phone:</b> ${esc(r.m.phone||'')}<br><b>Membership status:</b> ${r.dereg?'Deregistered':'Active'}</p><p>Dear ${esc(r.m.full_name)},</p><p>${ask}</p>
+  ${n?`${TBL(['Month','Amount (KSh)'],r.arrears.map(x=>[fmtM(x.period),money(x.bal)]),['Total arrears to pay',money(r.sumA)])}${payBlock(r)}<p>If you have already paid, please share your payment message with the office. Thank you.</p>`:''}`)}
 /* Members > select member > Check arrears: lists on screen, then offers printing. */
 async function checkArrears(id){
-  const r=await eligCheck(id),q=await db.from('org_settings').select('value').eq('key','default_after_missed_months').maybeSingle();
-  const html=noteDoc(r,3,Number(q.data&&q.data.value)||0),box=$('note-out');
+  const r=await eligCheck(id);
+  const html=noteDoc(r),box=$('note-out');
   box.innerHTML=`<div class="card"><p class="noprint"><button type="button" id="note-print">Print this note</button></p><div class="scroll">${html}</div></div>`;
   await loadChair();$('note-print').onclick=()=>run(()=>printDoc(html));box.scrollIntoView({behavior:'smooth'})}
 function yearFull(r,y){return r.mo.filter(x=>String(x.period).slice(0,4)===String(y)&&Number(x.due_amount)>0&&Number(x.paid)>=Number(x.due_amount)).length}
