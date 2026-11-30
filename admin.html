@@ -443,7 +443,7 @@ async function eligCheck(id){
   const full=mo.filter(r=>N(r.due_amount)>0&&N(r.paid)>=N(r.due_amount)).length;
   const sumA=arrears.reduce((a,x)=>a+x.bal,0),sumU=unmet.reduce((a,x)=>a+x.short,0),fine=arrears.length*fineRate;
   return{m,cur,dereg,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'',account:S.pay_account||'',full,
-    eligible:!!cur&&!dereg&&!regShort&&!arrears.length&&!unmet.length,completed12:!!cur&&!dereg&&!arrears.length&&full>=12}}
+    mo,eligible:!!cur&&!dereg&&!regShort&&!arrears.length&&!unmet.length,completed12:!!cur&&!dereg&&!arrears.length&&full>=12}}
 function memberBlock(r){return `<p><b>Member:</b> ${esc(r.m.full_name)}<br><b>Member No.:</b> ${esc((r.cur&&r.cur.number)||'')}<br><b>ID No.:</b> ${esc(r.m.national_id||'')}</p>`}
 function payBlock(r){return `<p style="margin-top:1rem"><b>How to pay:</b> M-Pesa Paybill number <b>${esc(r.paybill||'(ask an administrator)')}</b>, account number <b>${esc(r.account||'(ask an administrator)')}</b>.</p>`}
 function eligDoc(r){
@@ -451,13 +451,14 @@ function eligDoc(r){
   if(r.eligible)return docShell('Eligibility note: no arrears',`${memberBlock(r)}<p>This is to confirm that the above member has no arrears. Registration fee, monthly contributions and all funeral contributions are up to date, and every contribution target has been met.</p><p><b>The member is eligible for assistance from the group.</b></p>`);
   const regRow=r.regShort?[['Registration fee not fully paid',money(r.regShort)]]:[];
   if(r.dereg){
-    const rows=[['Re-registration fee',money(r.rrFee)],[`Contributions paid upfront: ${r.rrMonths} months × ${money(r.monthly)}`,money(r.rrMonths*r.monthly)],[`Fine for defaulted months: ${r.arrears.length} × ${money(r.fineRate)}`,money(r.arrears.length*r.fineRate)],...unmetRows],total=r.rrFee+r.rrMonths*r.monthly+r.arrears.length*r.fineRate+r.sumU;
-    return docShell('Re-registration invoice',`${memberBlock(r)}<p>This membership was deregistered after months without payment. To rejoin, the member must re-register and pay the following.</p>${TBL(['Item','Amount (KSh)'],rows,['Total amount due',money(total)])}${r.arrears.length?`<p class="muted" style="font-size:.85rem">Defaulted months: ${r.arrears.map(x=>fmtM(x.period)).join(', ')}.</p>`:''}${payBlock(r)}`)}
+    const wc=r.unmet.length>0,rows=[['Re-registration fee',money(r.rrFee)],[`Contributions paid upfront: ${r.rrMonths} months × ${money(r.monthly)}`,money(r.rrMonths*r.monthly)],...(wc?[[`Fine for defaulted months: ${r.arrears.length} × ${money(r.fineRate)}`,money(r.arrears.length*r.fineRate)],...unmetRows]:[])],total=r.rrFee+r.rrMonths*r.monthly+(wc?r.arrears.length*r.fineRate+r.sumU:0);
+    return docShell('Re-registration invoice',`${memberBlock(r)}<p>This membership was deregistered after months without payment. To rejoin, the member must re-register and pay the following.</p>${TBL(['Item','Amount (KSh)'],rows,['Total amount due',money(total)])}${wc&&r.arrears.length?`<p class="muted" style="font-size:.85rem">Defaulted months: ${r.arrears.map(x=>fmtM(x.period)).join(', ')}.</p>`:''}${payBlock(r)}`)}
   const rows=[...regRow,...r.arrears.map(x=>[`Monthly contribution: ${fmtM(x.period)}`,money(x.bal)]),...unmetRows];
   let total=r.regShort+r.sumA+r.sumU;
   if(r.arrears.length){rows.push([`Fine for defaulted months: ${r.arrears.length} × ${money(r.fineRate)}`,money(r.fine)],['Mandatory fee',money(r.mandatory)]);total+=r.fine+r.mandatory}
   return docShell('Invoice: arrears due',`${memberBlock(r)}<p>The member is not yet eligible for assistance. To clear the account, please pay the following.</p>${TBL(['Item','Amount (KSh)'],rows,['Total amount due',money(total)])}${payBlock(r)}`)}
-function appreciationDoc(r){return `<div style="max-width:42rem;margin:0 auto;padding:2rem;font-family:Georgia,serif;text-align:center;border:6px double #1a7f37">${document.querySelector('.logo-img')?`<img src="${document.querySelector('.logo-img').src}" style="height:4rem" alt="">`:''}<h2>The Great Kawuor Welfare Group</h2><h1>Certificate of Appreciation</h1><p>Presented to</p><h2>${esc(r.m.full_name)}</h2><p>Membership number ${esc(r.cur.number)}</p><p style="font-size:1.1rem;line-height:1.6">Congratulations on completing at least 12 months of contributions on time, with no arrears. Your good record and positive energy are a true example to the whole group. Thank you for standing with us.</p><p>Date: ${fdate(today())}</p><div style="margin-top:3rem;text-align:left"><span class="js-appr" style="display:inline-block;border-top:1px solid #000;min-width:14rem;padding-top:.2rem">${esc(APPROVER.name)}, ${esc(APPROVER.title)}</span></div></div>`}
+function yearFull(r,y){return r.mo.filter(x=>String(x.period).slice(0,4)===String(y)&&Number(x.due_amount)>0&&Number(x.paid)>=Number(x.due_amount)).length}
+function appreciationDoc(r,y){const n=yearFull(r,y);return `<div style="max-width:42rem;margin:0 auto;padding:2rem;font-family:Georgia,serif;text-align:center;border:6px double #1a7f37">${document.querySelector('.logo-img')?`<img src="${document.querySelector('.logo-img').src}" style="height:4rem" alt="">`:''}<h2>The Great Kawuor Welfare Group</h2><h1>Certificate of Appreciation</h1><p>Presented to</p><h2>${esc(r.m.full_name)}</h2><p>Membership number ${esc(r.cur.number)}${r.m.national_id?' · ID No. '+esc(r.m.national_id):''}</p><p style="font-size:1.1rem;line-height:1.6">Congratulations! In the year <b>${esc(y)}</b> you paid ${n} month${n===1?'':'s'} of contributions in full. Your good record and positive energy are a true example to the whole group. Thank you for standing with us.</p><p>Date: ${fdate(today())}</p><div style="margin-top:3rem;text-align:left"><span class="js-appr" style="display:inline-block;border-top:1px solid #000;min-width:14rem;padding-top:.2rem">${esc(APPROVER.name)}, ${esc(APPROVER.title)}</span></div></div>`}
 async function eligTab(){
   const opts=members.filter(m=>m.membership_id).map(m=>`<option value="${esc(m.member_id)}"${m.member_id===eligSel?' selected':''}>${esc(m.full_name)} (${esc(m.number||'')})</option>`).join('');
   $('p-elig').innerHTML=`<div class="card noprint"><h2>Eligibility for welfare assistance</h2><p class="muted">A member is eligible when the registration fee is paid, there are no monthly arrears, no funeral target has been missed since joining, and all earlier targets are met. Choose a member and run the test.</p>
@@ -472,10 +473,12 @@ async function eligTab(){
       ${r.arrears.length?`<p class="muted">Months: ${r.arrears.map(x=>fmtM(x.period)).join(', ')}</p>`:''}
       ${r.unmet.length?`<ul>${r.unmet.map(o=>`<li>${esc(o.title)} (${esc(o.who)}): short by ${money(o.short)}</li>`).join('')}</ul>`:''}
       <p><button type="button" id="el-print">${r.eligible?'Print eligibility note':r.dereg?'Print re-registration invoice':'Print invoice'}</button>
-      ${r.completed12?' <button type="button" class="ghost" id="el-cert">Print certificate of appreciation</button>':` <span class="muted">(${r.full} full month${r.full===1?'':'s'} paid so far. The appreciation certificate needs 12 with no arrears.)</span>`}</p>
-      ${r.completed12?'<p class="muted">This member also sees the certificate in their own Documents tab.</p>':''}</div>`;
+</p>
+      <h3>Certificate of appreciation</h3><div class="grid2"><div><label for="el-y">Year</label><select id="el-y">${[+today().slice(0,4)+1,+today().slice(0,4),+today().slice(0,4)-1,+today().slice(0,4)-2].map(v=>`<option${v===+today().slice(0,4)?' selected':''}>${v}</option>`).join('')}</select></div><div style="align-self:end"><button type="button" class="ghost" id="el-cert">Print certificate</button></div></div><p class="muted" id="el-cn"></p>
+      </div>`;
     $('el-print').onclick=()=>printDoc(eligDoc(r));
-    if($('el-cert'))$('el-cert').onclick=()=>printDoc(appreciationDoc(r))})};
+    const note=()=>{const y=$('el-y').value,n=yearFull(r,y);$('el-cn').textContent=`${n} of 12 months paid in full in ${y}.`+(n<12?' A certificate normally needs all 12.':'')};$('el-y').onchange=note;note();
+    $('el-cert').onclick=()=>{const y=$('el-y').value,n=yearFull(r,y);if(n<12&&!confirm(`Only ${n} of 12 months are paid in full for ${y}. Print the certificate anyway?`))return;if(!r.cur)return;printDoc(appreciationDoc(r,y))}})};
   if(eligSel)$('f-elig').requestSubmit()}
 let editHlp=null,openTk=null;
 async function hlpTab(){
