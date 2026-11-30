@@ -80,12 +80,13 @@ tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
     <button role="tab" data-tab="oi" aria-selected="false">Other income</button>
     <button role="tab" data-tab="ann" aria-selected="false">Announcements</button>
     <button role="tab" data-tab="of" aria-selected="false">Officials</button>
+    <button role="tab" data-tab="hlp" aria-selected="false">Support</button>
     <button role="tab" data-tab="rep" aria-selected="false">Reports</button>
     <button role="tab" data-tab="set" aria-selected="false">Settings</button>
     <button role="tab" data-tab="doc" aria-selected="false">Documents</button>
     <button role="tab" data-tab="aud" aria-selected="false">Audit log</button>
   </div>
-  <div id="p-dash"></div><div id="p-members" hidden></div><div id="p-pay" hidden></div><div id="p-watch" hidden></div><div id="p-cases" hidden></div><div id="p-exp" hidden></div><div id="p-oi" hidden></div><div id="p-ann" hidden></div><div id="p-of" hidden></div><div id="p-rep" hidden></div><div id="p-prof" hidden></div><div id="p-set" hidden></div><div id="p-doc" hidden></div><div id="p-aud" hidden></div>
+  <div id="p-dash"></div><div id="p-members" hidden></div><div id="p-pay" hidden></div><div id="p-watch" hidden></div><div id="p-cases" hidden></div><div id="p-exp" hidden></div><div id="p-oi" hidden></div><div id="p-ann" hidden></div><div id="p-hlp" hidden></div><div id="p-of" hidden></div><div id="p-rep" hidden></div><div id="p-prof" hidden></div><div id="p-set" hidden></div><div id="p-doc" hidden></div><div id="p-aud" hidden></div>
 </section>
 </main>
 <div id="rcpt"></div>
@@ -131,7 +132,7 @@ function tag(s){const L={reversed:'deleted'};return `<span class="tag t-${esc(s)
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of ['dash','members','pay','watch','cases','exp','ann','rep','prof','set','doc','aud','oi','of'])$('p-'+t).hidden=t!==b.dataset.tab});
+  for(const t of ['dash','members','pay','watch','cases','exp','ann','hlp','rep','prof','set','doc','aud','oi','of'])$('p-'+t).hidden=t!==b.dataset.tab});
 $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error)throw error})};
 $('logout').onclick=()=>db.auth.signOut();
 db.auth.onAuthStateChange((ev,s)=>{
@@ -144,7 +145,7 @@ async function start(){await run(async()=>{
   if(!r.data||r.data.role!=='admin'){$('f-login').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This page is for administrators only. Your account is not an administrator.',true);return}
   $('f-login').hidden=true;$('app').hidden=false;$('logout').hidden=false;started=true;
   await refresh()})}
-async function refresh(){await loadChair();await membersTab();await Promise.all([dash(),payTab(),watch(),casesTab(),expTab(),annTab(),repTab(),setTab(),docTab(),audTab(),oiTab(),ofTab()])}
+async function refresh(){await loadChair();await membersTab();await Promise.all([dash(),payTab(),watch(),casesTab(),expTab(),annTab(),hlpTab(),repTab(),setTab(),docTab(),audTab(),oiTab(),ofTab()])}
 
 async function dash(){
   const d=await rpc('admin_dashboard');
@@ -411,6 +412,40 @@ async function expTab(){
   document.querySelectorAll('[data-ee]').forEach(b=>b.onclick=()=>{editExp=r.data.find(y=>y.id===b.dataset.ee);expTab().then(()=>scrollTo(0,0))});
   document.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>run(async()=>{const why=prompt('Reason for deleting this expense:');if(!why)return;await rpc('admin_delete_record',{p_table:'expenses',p_id:b.dataset.ex,p_reason:why});say('Expense deleted.');await refresh()}))}
 
+let editHlp=null,openTk=null;
+async function hlpTab(){
+  const[ar,tk]=await Promise.all([db.from('help_articles').select('*').order('sort').order('title'),db.from('support_tickets').select('id,number,subject,status,created_at,updated_at,member_id').order('updated_at',{ascending:false}).limit(60)]);
+  if(ar.error||tk.error){$('p-hlp').innerHTML='<div class="card"><h2>Support</h2><p class="muted">Run the file supabase-support-assistant.sql in Supabase once, then reload this page.</p></div>';return}
+  const x=editHlp||{},data=ar.data,T=tk.data,nOpen=T.filter(t=>t.status==='open').length;
+  const tabBtn=document.querySelector('[data-tab="hlp"]');if(tabBtn)tabBtn.textContent='Support'+(nOpen?` (${nOpen})`:'');
+  const mr=T.length?await db.from('support_messages').select('ticket_id,sender,body,created_at,seq').in('ticket_id',T.map(t=>t.id)).order('seq'):{data:[]};
+  const by={};(mr.data||[]).forEach(m=>(by[m.ticket_id]=by[m.ticket_id]||[]).push(m));
+  const ids=[...new Set(T.map(t=>t.member_id).filter(Boolean))],mm=ids.length?await db.from('members').select('id,full_name,phone').in('id',ids):{data:[]},MB={};(mm.data||[]).forEach(m=>MB[m.id]=m);
+  const who={member:'Member',assistant:'Assistant',staff:'Our team'},ST={open:'Needs reply',answered:'Answered',closed:'Closed'};
+  $('p-hlp').innerHTML=`<div class="card"><h2>Questions from members${nOpen?` (${nOpen} waiting)`:''}</h2><p class="muted">Check here regularly. No email is sent, so new questions only show in this tab. Members see your reply on their Help page.</p>
+   ${T.map(t=>`<details data-tk="${t.number}" style="border-top:1px solid var(--line);padding:.6rem 0"${openTk===t.number?' open':''}><summary style="cursor:pointer;font-weight:600">#${t.number} ${esc(t.subject)} <span class="muted">· ${esc(MB[t.member_id]?.full_name||'Member')}${MB[t.member_id]?.phone?' ('+esc(MB[t.member_id].phone)+')':''} · ${ST[t.status]} · ${fdate(String(t.updated_at).slice(0,10))}</span></summary>
+    <div style="display:grid;gap:.4rem;margin:.6rem 0">${(by[t.id]||[]).map(m=>`<div style="padding:.45rem .7rem;border-radius:.6rem;background:${m.sender==='staff'?'#e6f4ea':m.sender==='member'?'#eef1f4':'#f7f7f7'}"><small class="muted">${who[m.sender]} · ${fdate(String(m.created_at).slice(0,10))}</small><div style="white-space:pre-wrap">${esc(m.body)}</div></div>`).join('')}</div>
+    <form data-tf="${t.number}"><textarea rows="3" maxlength="1500" placeholder="Type your reply to the member" aria-label="Reply" required></textarea><div style="margin-top:.4rem"><button type="submit">Send reply</button> ${t.status==='closed'?`<button type="button" class="ghost" data-ts="${t.number}" data-st="open">Reopen</button>`:`<button type="button" class="ghost" data-ts="${t.number}" data-st="closed">Close without reply</button>`}</div></form></details>`).join('')||'<p class="muted">No questions yet.</p>'}</div>
+   <div class="card"><h2>${x.id?'Edit help article':'New help article'}</h2><p class="muted">The assistant answers only from these articles. To show current amounts that update by themselves, type these words in curly brackets: {monthly} {registration} {bereavement_adult} {bereavement_child} {bereavement_in_law} {reinstatement_mandatory} {reinstatement_fine} {rereg_fee} {rereg_months} {rereg_total} {default_months} {paybill} {account} {pay_note} {phone} {email}. Add search words members might type (also in Swahili) so the assistant finds the article.</p><form id="f-hlp">
+   <label for="ht">Question or title</label><input id="ht" value="${esc(x.title)}" required>
+   <label for="hb">Answer</label><textarea id="hb" rows="6" required>${esc(x.body)}</textarea>
+   <label for="hk">Search words (separate with spaces)</label><input id="hk" value="${esc(x.keywords||'')}">
+   <label for="hs">Order (smaller numbers first)</label><input id="hs" type="number" value="${esc(x.sort??100)}">
+   <label><input id="hp" type="checkbox" style="width:auto"${x.id&&!x.published?'':' checked'}> Use this article (untick to hide it)</label>
+   <button type="submit">${x.id?'Save changes':'Save article'}</button>${x.id?' <button type="button" id="hxc" class="ghost">Cancel</button>':''}</form></div>
+   <div class="card"><h2>Help articles</h2><div class="scroll"><table><thead><tr><th>Title</th><th>Status</th><th></th></tr></thead><tbody>
+   ${data.map(h=>`<tr><td>${esc(h.title)}</td><td>${h.published?'In use':'Hidden'}</td><td><button class="sm ghost" data-he="${h.id}">Edit</button> <button class="sm" data-hp="${h.id}" data-p="${h.published}">${h.published?'Hide':'Use'}</button> <button class="sm danger" data-hd="${h.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="3" class="muted">No articles yet.</td></tr>'}</tbody></table></div></div>`;
+  document.querySelectorAll('details[data-tk]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)openTk=+d.dataset.tk}));
+  document.querySelectorAll('form[data-tf]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const n=+f.dataset.tf;run(async()=>{const r=await db.rpc('admin_ticket_reply',{p_number:n,p_body:f.querySelector('textarea').value.trim(),p_close:false});if(r.error)throw r.error;openTk=n;say('Reply sent.');await hlpTab()})});
+  document.querySelectorAll('[data-ts]').forEach(b=>b.onclick=()=>run(async()=>{const r=await db.rpc('admin_ticket_set_status',{p_number:+b.dataset.ts,p_status:b.dataset.st});if(r.error)throw r.error;await hlpTab()}));
+  $('f-hlp').onsubmit=e=>{e.preventDefault();run(async()=>{
+    const row={title:$('ht').value.trim(),body:$('hb').value.trim(),keywords:$('hk').value.trim(),sort:+$('hs').value||100,published:$('hp').checked,updated_at:new Date().toISOString()};
+    const w=x.id?await db.from('help_articles').update(row).eq('id',x.id):await db.from('help_articles').insert(row);if(w.error)throw w.error;
+    say('Article saved.');editHlp=null;await hlpTab()})};
+  if($('hxc'))$('hxc').onclick=()=>{editHlp=null;hlpTab()};
+  document.querySelectorAll('[data-he]').forEach(b=>b.onclick=()=>{editHlp=data.find(h=>h.id===b.dataset.he);hlpTab().then(()=>scrollTo(0,0))});
+  document.querySelectorAll('[data-hp]').forEach(b=>b.onclick=()=>run(async()=>{const w=await db.from('help_articles').update({published:b.dataset.p!=='true'}).eq('id',b.dataset.hp);if(w.error)throw w.error;await hlpTab()}));
+  document.querySelectorAll('[data-hd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this article?'))return;const w=await db.from('help_articles').delete().eq('id',b.dataset.hd);if(w.error)throw w.error;await hlpTab()}))}
 async function annTab(){
   const{data,error}=await db.from('announcements').select('*').order('created_at',{ascending:false});if(error)throw error;
   const x=editAnn||{},st=a=>!a.published?'draft':(a.expires_on&&a.expires_on<today()?'expired':'published');
@@ -665,7 +700,7 @@ async function profile(id){
    <div class="card"><h2>All payments</h2><div class="scroll"><table><thead><tr><th>Date</th><th>For</th><th>Welfare case</th><th>Membership</th><th>Amount</th><th>Method</th><th>Code</th><th>Status</th><th></th></tr></thead><tbody>${pm.data.map(p=>`<tr><td>${fdate(p.paid_on)}</td><td>${kindLabel(p)}${p.period_year?' '+p.period_year:''}</td><td>${esc(cm[p.case_id]||'')}</td><td>${esc(p.number||'')}</td><td>${money(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.reference)}${p.split_group?' <span class="tag">shared</span>':''}${p.message_text?` <button class="sm ghost" data-pm="${esc(p.message_text)}">View message</button>`:''}${p.proof_path?` <button class="sm ghost" data-pf="${esc(p.proof_path)}">View message</button>`:''}</td><td>${tag(p.status)}</td><td>${p.status==='approved'?`<button class="sm ghost" data-pe2="${p.id}">Edit</button> <button class="sm danger" data-rv2="${p.id}">Delete</button>${p.kind==='reinstatement'?` <button class="sm ghost" data-pr="${p.id}">Print</button>`:''}`:''}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">No payments yet.</td></tr>'}</tbody></table></div></div>
    <div class="card"><h2>History of changes</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Membership</th><th>Event</th><th>Note</th></tr></thead><tbody>${ev.map(x=>`<tr><td>${fdate(x.created_at)}</td><td>${esc(num[x.membership_id])}</td><td>${esc(x.event)}</td><td style="white-space:normal">${esc(x.note)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing recorded.</td></tr>'}</tbody></table></div></div><div class="printonly">${signHtml()}<p class="stamp">Printed ${fdate(today())}</p></div>`;
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected','false'));
-  for(const t of ['dash','members','pay','watch','cases','exp','ann','rep','set','doc','aud','oi','of'])$('p-'+t).hidden=true;
+  for(const t of ['dash','members','pay','watch','cases','exp','ann','hlp','rep','set','doc','aud','oi','of'])$('p-'+t).hidden=true;
   $('p-prof').hidden=false;scrollTo(0,0);
   $('pb').onclick=()=>goTab('members');
   $('pprint').onclick=()=>run(async()=>{await loadChair();document.body.classList.add('stmt-mode');print();document.body.classList.remove('stmt-mode')});

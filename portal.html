@@ -360,7 +360,7 @@ async function help(){
   const K=n=>n==null||isNaN(n)?'the amount set by the group':'KSh '+Number(n).toLocaleString('en-KE');
   const reg=R('registration'),mon=R('monthly'),bAd=R('bereavement_parent_or_elder')||1500,bCh=R('bereavement_child')||1000,riM=R('reinstatement_mandatory')||5000,riF=R('reinstatement_fine')||50,bIn=R('bereavement_in_law')||500,rrF=+S.reregistration_fee||500,rrM=+S.reregistration_upfront_months||12,lim=+S.default_after_missed_months||6;
   const phone=S.contact_phone?esc(S.contact_phone):'',pay=S.pay_paybill?`Paybill number <b>${esc(S.pay_paybill)}</b>${S.pay_account?`, account number <b>${esc(S.pay_account)}</b>`:''}.${S.pay_note?' '+esc(S.pay_note):''}`:'The administrator will give you the payment details.';
-  const E=[
+  const E0=[
    {t:'What do I need to become a member?',k:'join register registration requirements requirement member apply sign up create account new',h:`<p>You must be <b>18 years or older</b>.</p><ol><li>Create an account on the portal with your full names as on your National ID, your National ID number, your phone number and an email.</li><li>An administrator confirms your membership and gives you a membership number (KA001, KA002 and so on).</li><li>Pay the one-time registration fee of <b>${K(reg)}</b>.</li><li>Pay your monthly contribution of <b>${K(mon)}</b> every month.</li></ol><p>Contributions cover the member, the member's spouse and children, and the member's parents. The parents of a member's wife or husband are also covered, at a lower contribution (see Bereavement).</p>`},
    {t:'How do I make a payment?',k:'pay payment paybill mpesa m-pesa bank cash send how to pay record submit message code',h:`<ol><li>Send the money. ${pay}</li><li>Open the <b>Payments</b> tab and choose what the payment is for.</li><li>Paste the <b>whole</b> M-Pesa or bank message. We read the code and amount from it. They must match what you enter.</li><li>Submit. It shows as <b>Pending</b> until an administrator approves it, then <b>Approved</b>.</li></ol><p>For cash, hand it to an administrator, who records it for you. Nothing is counted until it is approved.</p>`},
    {t:'What are the monthly contributions?',k:'monthly contribution month amount advance upfront ahead arrears unpaid outstanding balance',h:`<p>The monthly contribution is <b>${K(mon)}</b>. You may pay several months at once, or ahead of time. Payments are placed on your oldest unpaid month first. Months that have ended and are not fully paid are your <b>arrears</b>, shown on your Overview.</p>`},
@@ -374,14 +374,66 @@ async function help(){
    {t:'Where can I see my statement, documents and officials?',k:'statement history documents officials chairman treasurer secretary leaders constitution',h:`<p>Your payments and months are on the <b>Overview</b> and <b>Payments</b> tabs. Group documents are under <b>Documents</b>, and the current officials under <b>Officials</b>.</p>`},
    {t:'Account safety and privacy',k:'password pin safe security privacy login logout forgot reset chat share id',h:`<p>Never share your password or PIN with anyone. The group will never ask for them. If you forget your password, use "Forgot password?" on the login page. For your safety you are signed out if the browser has been closed for more than 3 minutes.</p>`},
    {t:'I still need help',k:'help contact support call phone chat question problem',h:`<p>${phone?`Call <b>${phone}</b>, or `:'Please '}contact an administrator or any of the group's officials (see the Officials tab).</p>`}];
+  /* Help articles come from the database (the administrator edits them). {words} are filled from live settings. */
+  const V={monthly:K(mon),registration:K(reg),bereavement_adult:K(bAd),bereavement_child:K(bCh),bereavement_in_law:K(bIn),reinstatement_mandatory:K(riM),reinstatement_fine:K(riF),rereg_fee:K(rrF),rereg_months:String(rrM),rereg_total:mon?K(rrF+rrM*mon):'the amount set by the group',default_months:String(lim),paybill:S.pay_paybill||'(ask an administrator)',account:S.pay_account||'(ask an administrator)',pay_note:S.pay_note||'',phone:S.contact_phone||"the group's phone number",email:S.contact_email||"the group's email"};
+  const fill=t=>String(t).replace(/\{(\w+)\}/g,(m,k)=>k in V?V[k]:m),html=b=>fill(b).split(/\n\s*\n/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
+  const ar=await db.from('help_articles').select('title,body,keywords').eq('published',true).order('sort').order('title');
+  const E=(!ar.error&&ar.data&&ar.data.length)?ar.data.map(a=>({title:a.title,t:esc(a.title),k:a.keywords||'',h:html(a.body),plain:a.title+'\n'+fill(a.body)})):E0.map(e=>({title:e.t,t:e.t,k:e.k,h:e.h,plain:e.t+'\n'+e.h.replace(/<[^>]+>/g,' ')}));
+  /* A simple, private search (no outside service): matches the member's words against article titles, search words and text. */
+  const STOP=new Set('the a an i my me to do does did how what is are was of for in on and or can will if it be we you your when where why there this that please want need about with at by from as so but not no yes hi hello ni na ya wa kwa la za ku'.split(' '));
+  const SYN={lipa:'pay payment',kulipa:'pay payment',malipo:'payment',nalipa:'pay',send:'pay payment',deposit:'pay payment',mpesa:'pay paybill',cash:'pay',mwezi:'month monthly',michango:'contribution',mchango:'contribution',mazishi:'funeral bereavement',msiba:'funeral bereavement',kifo:'death bereavement',died:'death bereavement',dead:'death bereavement',burial:'funeral bereavement',faini:'fine',usajili:'registration register',jisajili:'register',jiunga:'join register',join:'register',enrol:'register',enroll:'register',mkutano:'meeting',deni:'arrears',baki:'balance arrears',owe:'arrears',owing:'arrears',behind:'arrears',late:'arrears',nenosiri:'password',uanachama:'membership',removed:'deregistered reinstate',kicked:'deregistered reinstate',expelled:'deregistered reinstate',suspended:'deregistered reinstate',cost:'amount fee',price:'amount fee',much:'amount',fee:'amount',rejoin:'reinstate reregister',phone:'contact call',email:'contact',call:'contact phone'};
+  const stem=w=>w.length>4?w.replace(/(ing|ed|es|s)$/,''):w;
+  const toks=t=>String(t||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w&&!STOP.has(w)).flatMap(w=>[stem(w),...(SYN[w]||'').split(' ').filter(Boolean).map(stem)]);
+  const idx=E.map(e=>({e,head:new Set(toks(e.title+' '+e.k)),body:new Set(toks(e.plain))}));
+  const find=q=>{const qt=[...new Set(toks(q))];return idx.map(x=>{let n=0,h=0;qt.forEach(w=>{if(x.head.has(w)){n+=3;h++}else if(x.body.has(w))n+=1});return{e:x.e,n,h}}).filter(x=>x.n>0).sort((a,b)=>b.n-a.n)};
+  const sure=r=>r.length&&r[0].h>=1&&r[0].n>=3;
   const card=e=>`<div class="card"><h3 style="margin:0 0 .4rem">${e.t}</h3>${e.h}</div>`;
-  $('p-help').innerHTML=`<div class="card"><h2>Help and rules</h2><p class="muted">Type your question, for example "how do I pay" or "I missed a month".</p><input id="hq" type="search" placeholder="Search for an answer" aria-label="Search for an answer"><div id="hr" aria-live="polite" style="margin-top:.8rem"></div></div>
+  $('p-help').innerHTML=`<div class="card" id="ai"><h2>Ask our assistant</h2><p class="muted">Type your question in your own words (English or Swahili). The assistant answers from the group's help articles. If it cannot help, send the question to our team and we will reply here. <b>Never share your password or PIN.</b></p>
+   <div id="ai-log" role="log" aria-live="polite" style="display:grid;gap:.5rem;max-height:22rem;overflow:auto;margin:.6rem 0"></div>
+   <form id="ai-f" style="display:flex;gap:.5rem;flex-wrap:wrap"><input id="ai-q" maxlength="500" placeholder="e.g. How do I pay my monthly contribution?" aria-label="Your question" style="flex:1 1 14rem" autocomplete="off"><button type="submit" id="ai-send">Ask</button></form>
+   <p style="margin:.6rem 0 0"><button type="button" class="ghost" id="ai-human">Send my question to the team</button></p></div>
+   <div id="ai-t"></div>
    <div class="card"><h2>All topics</h2>${E.map(e=>`<details style="border-top:1px solid var(--line);padding:.6rem 0"><summary style="cursor:pointer;font-weight:600">${e.t}</summary><div style="padding-top:.5rem">${e.h}</div></details>`).join('')}</div>`;
-  const stop=new Set('the a an i my me to do how what is are of for in on and or can will if it be we you your when where why'.split(' '));
-  $('hq').oninput=()=>{const q=$('hq').value.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w&&!stop.has(w));
-    if(!q.length){$('hr').innerHTML='';return}
-    const sc=E.map(e=>{const hay=(e.t+' '+e.k).toLowerCase(),body=e.h.replace(/<[^>]+>/g,' ').toLowerCase();let n=0;q.forEach(w=>{if(hay.includes(w))n+=3;else if(body.includes(w))n+=1});return[n,e]}).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,3);
-    $('hr').innerHTML=sc.length?sc.map(x=>card(x[1])).join(''):`<p>We could not find an answer to that.${phone?` Please call <b>${phone}</b>`:' Please contact an administrator'} or see the Officials tab.</p>`}}
+  const ai={msgs:[],busy:false,last:''},log=$('ai-log');
+  const bubble=(who,text,htm)=>{const d=document.createElement('div');d.style.cssText='padding:.55rem .75rem;border-radius:.7rem;max-width:92%;'+(who==='me'?'white-space:pre-wrap;justify-self:end;background:var(--accent,#1a7f37);color:#fff':'justify-self:start;background:#eef1f4;color:#1c2430');if(htm)d.innerHTML=htm;else d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d};
+  bubble('bot',"Hello! Ask me about contributions, payments, welfare cases or the group's rules.");
+  const sendTicket=async()=>{
+    if(!ai.msgs.some(m=>m.role==='user')){bubble('bot','Please type your question first, then send it to the team.');return}
+    if(ai.busy)return;ai.busy=true;
+    const r=await db.rpc('member_create_ticket',{p_subject:ai.msgs.find(m=>m.role==='user').content.slice(0,100),p_messages:ai.msgs});
+    ai.busy=false;
+    if(r.error){bubble('bot',/function .*member_create_ticket|PGRST202/.test(r.error.message||r.error.code||'')?'Sending to the team is not switched on yet. Please call the group or contact an official (see the Officials tab).':r.error.message);return}
+    bubble('bot',`Thank you. Your question was sent to our team as question #${r.data}. Our reply will appear under "Our replies to you" on this page.`);
+    ai.msgs=[];ai.last='';await myTickets()};
+  const ask=q=>{
+    let res=find(q);if(!sure(res)&&ai.last&&toks(q).length<=2){const r2=find(ai.last+' '+q);if(sure(r2))res=r2}
+    if(sure(res)){const top=res[0].e,rel=res.slice(1,3).filter(x=>x.n>=3);
+      const d=bubble('bot','',`<b>${top.t}</b>${top.h}${rel.length?`<p class="muted" style="margin:.5rem 0 .2rem">Related:</p>${rel.map((x,i)=>`<button type="button" class="ghost sm" data-rel="${i}">${x.e.t}</button> `).join('')}`:''}`);
+      d.querySelectorAll('[data-rel]').forEach(b=>b.onclick=()=>{const e=rel[+b.dataset.rel].e;bubble('me',e.title);ai.msgs.push({role:'user',content:e.title});bubble('bot','',`<b>${e.t}</b>${e.h}`);ai.msgs.push({role:'assistant',content:e.plain.slice(0,1400)})});
+      ai.msgs.push({role:'assistant',content:top.plain.slice(0,1400)});ai.last=q}
+    else{const t="I could not find a clear answer to that in our help articles. You can ask in other words, or send your question to our team and they will reply here.";
+      const d=bubble('bot',t);const b=document.createElement('button');b.type='button';b.className='ghost';b.textContent='Send to our team';b.style.marginTop='.4rem';b.onclick=()=>{b.disabled=true;sendTicket()};d.appendChild(document.createElement('br'));d.appendChild(b);ai.msgs.push({role:'assistant',content:t})}};
+  $('ai-f').onsubmit=e=>{e.preventDefault();const q=$('ai-q').value.trim();if(!q)return;$('ai-q').value='';bubble('me',q);ai.msgs.push({role:'user',content:q});ask(q)};
+  $('ai-human').onclick=sendTicket;
+  await myTickets();
+}
+
+/* The member's questions to the team, with our replies. */
+async function myTickets(){
+  const box=$('ai-t');if(!box)return;
+  const tr=await db.from('support_tickets').select('id,number,subject,status,created_at,member_seen_at').order('created_at',{ascending:false}).limit(20);
+  if(tr.error||!tr.data.length){box.innerHTML='';return}
+  const mr=await db.from('support_messages').select('ticket_id,sender,body,created_at,seq').in('ticket_id',tr.data.map(t=>t.id)).order('seq');
+  const by={};(mr.data||[]).forEach(m=>(by[m.ticket_id]=by[m.ticket_id]||[]).push(m));
+  const unread=t=>(by[t.id]||[]).some(m=>m.sender==='staff'&&(!t.member_seen_at||m.created_at>t.member_seen_at)),nu=tr.data.filter(unread).length;
+  const tab=document.querySelector('[data-tab="help"]');if(tab)tab.textContent='Help and rules'+(nu?` (${nu} new)`:'');
+  const who={member:'You',assistant:'Assistant',staff:'Our team'},ST={open:'Waiting for our reply',answered:'Answered',closed:'Closed'};
+  box.innerHTML=`<div class="card"><h2>Our replies to you</h2>${tr.data.map(t=>`<details data-tk="${t.number}" style="border-top:1px solid var(--line);padding:.6rem 0"${unread(t)?' open':''}><summary style="cursor:pointer;font-weight:600">#${t.number} ${esc(t.subject)} <span class="muted">· ${ST[t.status]}${unread(t)?' · <b>New reply</b>':''}</span></summary>
+    <div style="display:grid;gap:.4rem;margin:.6rem 0">${(by[t.id]||[]).map(m=>`<div style="padding:.45rem .7rem;border-radius:.6rem;background:${m.sender==='staff'?'#e6f4ea':m.sender==='member'?'#eef1f4':'#f7f7f7'}"><small class="muted">${who[m.sender]} · ${fdate(String(m.created_at).slice(0,10))}</small><div style="white-space:pre-wrap">${esc(m.body)}</div></div>`).join('')}</div>
+    <form data-tf="${t.number}" style="display:flex;gap:.5rem;flex-wrap:wrap"><input maxlength="1000" placeholder="Write a follow-up" aria-label="Follow-up message" style="flex:1 1 14rem"><button type="submit">Send</button></form></details>`).join('')}</div>`;
+  box.querySelectorAll('details[data-tk]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const t=tr.data.find(x=>String(x.number)===d.dataset.tk);if(t&&unread(t))db.rpc('member_ticket_seen',{p_number:t.number}).then(()=>{t.member_seen_at=new Date().toISOString()})}}));
+  box.querySelectorAll('form[data-tf]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;run(async()=>{const r=await db.rpc('member_ticket_reply',{p_number:+f.dataset.tf,p_body:v});if(r.error)throw r.error;say('Sent.');await myTickets()})});
+}
 async function docs(){
   const{data,error}=await db.from('documents').select('*').order('created_at',{ascending:false});
   const bytes=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
