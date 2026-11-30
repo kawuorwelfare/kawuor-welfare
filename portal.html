@@ -264,6 +264,7 @@ async function notices(){
 async function payments(){
   const[p,c]=await Promise.all([db.from('payments').select('*').eq('member_id',me.id).order('created_at',{ascending:false}),
     db.from('v_case_progress').select('id,title,beneficiary_name,status,case_type')]);
+  {const ok=await db.rpc('payable_case_ids');if(!ok.error&&ok.data&&c.data){const set=new Set(ok.data.map(r=>String(r.case_id)));c.data=c.data.filter(x=>set.has(String(x.id)))}}
   const act=ms&&ms.status==='active',today0=new Date().toISOString().slice(0,10),canRe=ms&&ms.status==='deregistered'&&!(ms.reinstate_until&&ms.reinstate_until>=today0);
   const[st,rt]=await Promise.all([db.from('org_settings').select('key,value').in('key',['reregistration_fee','reregistration_upfront_months','pay_paybill','pay_account','pay_note','reinstatement_fee','reinstatement_fine_per_month']),db.from('contribution_rates').select('amount').eq('rate_type','monthly').order('effective_from',{ascending:false}).limit(1)]);
   const so=Object.fromEntries((st.data||[]).map(x=>[x.key,+x.value])),reFee=so.reregistration_fee||0,reMo=so.reregistration_upfront_months||0,reNeed=reFee+reMo*Number(rt.data?.[0]?.amount||0);
@@ -423,10 +424,26 @@ async function myTickets(){
   box.querySelectorAll('details[data-tk]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const t=tr.data.find(x=>String(x.number)===d.dataset.tk);if(t&&unread(t))db.rpc('member_ticket_seen',{p_number:t.number}).then(()=>{t.member_seen_at=new Date().toISOString()})}}));
   box.querySelectorAll('form[data-tf]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;run(async()=>{const r=await db.rpc('member_ticket_reply',{p_number:+f.dataset.tf,p_body:v});if(r.error)throw r.error;say('Sent.');await myTickets()})});
 }
+/* Certificate of appreciation: shown to a member who has paid at least 12 months in full and has no arrears. */
+async function certCard(){
+  try{
+    if(!ms||ms.status!=='active')return'';
+    const r=await db.from('v_month_status').select('membership_id,period,paid,due_amount').in('membership_id',allMs.map(x=>x.id));
+    if(r.error)return'';
+    const cur=new Date().toISOString().slice(0,7)+'-01',rows=r.data||[];
+    const full=rows.filter(x=>Number(x.due_amount)>0&&Number(x.paid)>=Number(x.due_amount)).length,behind=rows.some(x=>x.period<cur&&Number(x.paid)<Number(x.due_amount));
+    if(behind||full<12)return'';
+    return`<div class="card"><h2>Certificate of appreciation</h2><p>Congratulations, ${esc(me.full_name)}! You have paid ${full} months of contributions in full and have no arrears. Thank you for your good record and positive energy.</p><button type="button" id="cert-open">Open certificate to print or save</button></div>`;
+  }catch(e){return''}}
+async function openCert(){
+  let chair='Chairman';try{const o=await db.from('officials').select('position,full_name').order('slot');const c=(o.data||[]).find(x=>x.full_name&&/chair/i.test(x.position||'')&&!/vice|secretary|treasur/i.test(x.position||''));if(c)chair=c.full_name+', '+c.position}catch(e){}
+  const logo=document.querySelector('.logo-img'),w=window.open('','_blank');if(!w){say('Please allow pop-ups for this page, then try again.',true);return}
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Certificate of appreciation</title><style>body{font-family:Georgia,serif;margin:0;padding:2rem;color:#111}.b{border:6px double #1a7f37;padding:2.5rem 2rem;max-width:42rem;margin:0 auto;text-align:center}h1{margin:.5rem 0}p{font-size:1.1rem;line-height:1.6}.s{margin-top:3rem;text-align:left}.s span{display:inline-block;border-top:1px solid #000;min-width:14rem;padding-top:.2rem}</style></head><body><div class="b">${logo?`<img src="${logo.src}" style="height:4.5rem" alt="">`:''}<h2>The Great Kawuor Welfare Group</h2><h1>Certificate of Appreciation</h1><p>Presented to</p><h2>${esc(me.full_name)}</h2><p>Membership number ${esc(ms.number)}</p><p>Congratulations on completing at least 12 months of contributions on time, with no arrears. Your good record and positive energy are a true example to the whole group. Thank you for standing with us.</p><p>Date: ${esc(fdate(new Date().toISOString().slice(0,10)))}</p><div class="s"><span>${esc(chair)}</span></div></div><script>onload=()=>print()<\/script></body></html>`);w.document.close()}
 async function docs(){
+  const cc=await certCard();
   const{data,error}=await db.from('documents').select('*').order('created_at',{ascending:false});
   const bytes=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
-  $('p-docs').innerHTML=error?'<div class="card">Could not load documents.</div>':(data||[]).map(d=>`<div class="card"><h2>${esc(d.title)}</h2><p class="muted">${esc(d.category)} · ${fdate(d.created_at.slice(0,10))} · ${bytes(d.size_bytes)}</p>${d.description?`<p>${esc(d.description)}</p>`:''}<button data-open="${esc(d.file_path)}">Open ${esc(d.file_name)}</button></div>`).join('')||'<div class="card muted">No documents are available to you at the moment. Documents are shared with active members.</div>';
+  $('p-docs').innerHTML=cc+(error?'<div class="card">Could not load documents.</div>':(data||[]).map(d=>`<div class="card"><h2>${esc(d.title)}</h2><p class="muted">${esc(d.category)} · ${fdate(d.created_at.slice(0,10))} · ${bytes(d.size_bytes)}</p>${d.description?`<p>${esc(d.description)}</p>`:''}<button data-open="${esc(d.file_path)}">Open ${esc(d.file_name)}</button></div>`).join('')||'<div class="card muted">No documents are available to you at the moment. Documents are shared with active members.</div>');if($('cert-open'))$('cert-open').onclick=openCert;
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>run(async()=>{const r=await db.storage.from('documents').createSignedUrl(b.dataset.open,120);if(r.error)throw r.error;window.open(r.data.signedUrl,'_blank','noopener')}))}
 
 async function uploadProof(file){
