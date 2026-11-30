@@ -477,8 +477,8 @@ async function eligTab(){
       <h3>Certificate of appreciation</h3><div class="grid2"><div><label for="el-y">Year</label><select id="el-y">${[+today().slice(0,4)+1,+today().slice(0,4),+today().slice(0,4)-1,+today().slice(0,4)-2].map(v=>`<option${v===+today().slice(0,4)?' selected':''}>${v}</option>`).join('')}</select></div><div style="align-self:end"><button type="button" class="ghost" id="el-cert">Print certificate</button></div></div><p class="muted" id="el-cn"></p>
       </div>`;
     $('el-print').onclick=()=>printDoc(eligDoc(r));
-    const note=()=>{const y=$('el-y').value,n=yearFull(r,y);$('el-cn').textContent=`${n} of 12 months paid in full in ${y}.`+(n<12?' A certificate normally needs all 12.':'')};$('el-y').onchange=note;note();
-    $('el-cert').onclick=()=>{const y=$('el-y').value,n=yearFull(r,y);if(n<12&&!confirm(`Only ${n} of 12 months are paid in full for ${y}. Print the certificate anyway?`))return;if(!r.cur)return;printDoc(appreciationDoc(r,y))}})};
+    const note=()=>{const y=$('el-y').value,n=yearFull(r,y);$('el-cn').textContent=`${n} of 12 months paid in full in ${y}.`+(n<12?' The certificate cannot be printed until all 12 are paid.':' You can print the certificate.')};$('el-y').onchange=note;note();
+    $('el-cert').onclick=()=>run(async()=>{const y=$('el-y').value,n=yearFull(r,y);if(n<12)throw new Error(`A certificate needs all 12 months paid in full. ${r.m.full_name} has only ${n} of 12 for ${y}.`);if(!r.cur)return;printDoc(appreciationDoc(r,y))})})};
   if(eligSel)$('f-elig').requestSubmit()}
 let editHlp=null,openTk=null;
 async function hlpTab(){
