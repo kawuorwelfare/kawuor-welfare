@@ -533,9 +533,14 @@ function eligDoc(r,full){
 /* Note asking a member to pay overdue monthly contributions only. */
 function noteDoc(r){
   const n=r.arrears.length,owed='KSh '+Number(r.sumA).toLocaleString('en-KE');
+  /* Months still ahead in this calendar year (this month to December), not yet paid. */
+  const[cy,cm]=curM().split('-').map(Number),ahead=[];
+  if(!r.dereg)for(let m=cm;m<=12;m++){const per=cy+'-'+String(m).padStart(2,'0'),x=r.mo.find(q=>String(q.period).slice(0,7)===per),bal=x?Number(x.due_amount)-Number(x.paid):Number(r.monthly);if(bal>0)ahead.push({per,bal})}
+  const aSum=ahead.reduce((t,x)=>t+x.bal,0),K=v=>'KSh '+Number(v).toLocaleString('en-KE'),na=ahead.length,range=na===1?fmtM(ahead[0].per+'-01'):na>1?fmtM(ahead[0].per+'-01')+' to '+fmtM(ahead[na-1].per+'-01'):'';
+  const more=!na?'':n?`<p>To complete your contributions for the full year, you also have <b>${na} month${na===1?'':'s'}</b> still ahead of you: <b>${range}</b>, at <b>${K(aSum)}</b>. We encourage you to pay for ${na===1?'it':'them'} together with your overdue months, so that your year is fully paid and you are well placed going forward. That would bring your total payment to <b>${K(Number(r.sumA)+aSum)}</b>.</p>`:`<p>To pay your full year in advance, you have <b>${na} month${na===1?'':'s'}</b> ahead of you: <b>${range}</b>, at <b>${K(aSum)}</b>. We encourage you to pay for ${na===1?'it':'them'} so that you are well placed going forward.</p>`;
   const ask=!n?'You have <b>no overdue monthly contributions</b>. Thank you for paying on time.':`You have <b>${n} month${n===1?'':'s'}</b> of overdue monthly contributions, totalling <b>${owed}</b>. Please pay these arrears as soon as possible ${r.dereg?'and contact the office about restoring your membership':'to avoid deregistration'}.`;
-  return docShell('Monthly contribution arrears note',`${memberBlock(r)}<p><b>Phone:</b> ${esc(r.m.phone||'')}<br><b>Membership status:</b> ${r.dereg?'Deregistered':'Active'}</p><p>Dear ${esc(r.m.full_name)},</p><p>${ask}</p>
-  ${n?`${TBL(['Month','Amount (KSh)'],r.arrears.map(x=>[fmtM(x.period),money(x.bal)]),['Total arrears to pay',money(r.sumA)])}${payBlock(r)}<p>If you have already paid, please share your payment message with the office. Thank you.</p>`:''}`)}
+  return docShell('Monthly contribution arrears note',`${memberBlock(r)}<p><b>Phone:</b> ${esc(r.m.phone||'')}<br><b>Membership status:</b> ${r.dereg?'Deregistered':'Active'}</p><p>Dear ${esc(r.m.full_name)},</p><p>${ask}</p>${more}
+  ${n||na?`${n?TBL(['Month','Amount (KSh)'],r.arrears.map(x=>[fmtM(x.period),money(x.bal)]),['Total arrears to pay',money(r.sumA)]):''}${payBlock(r)}<p>If you have already paid, please share your payment message with the office. Thank you.</p>`:''}`)}
 /* Members > select member > Check arrears: lists on screen, then offers printing. */
 async function checkArrears(id){
   const r=await eligCheck(id);
