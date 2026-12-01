@@ -310,7 +310,7 @@ const CT={bereavement:'Bereavement',medical:'Medical',education:'Education',emer
 const CATS=['Bereavement support','Medical assistance','Education support','Meetings','Administration','Other'];
 let editCase=null,editExp=null,editAnn=null,expF={from:'',to:'',cat:''},caseF='',hasKind=false;
 
-let poCase=null,hasClosed=false;
+let poCase=null,hasClosed=false,editPo=null;
 const PK={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense paid by the Treasurer',other:'Other use of case funds'};
 /* Items given to a welfare case (clothes, shoes, coffin...). Not cash: never counted as income. */
 const itemRows=async()=>{const q=await db.from('case_items').select('*').order('given_on').order('created_at');if(q.error)throw new Error('Run C-case-items.sql in Supabase first. ('+q.error.message+')');return q.data};
@@ -355,19 +355,27 @@ async function payoutsUI(cases){
    <label for="po-ms">Message attached (paste the M-Pesa message or write a note)</label><textarea id="po-ms" rows="3"></textarea>
    <button type="submit">Save</button> <button type="button" id="po-bal" class="ghost">Fill in the remaining balance</button> <button type="button" id="po-print" class="ghost">Print case account</button></form></div>
    <div class="card"><h2>How this case's money was used</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Used for</th><th>Paid by</th><th>Amount</th><th></th></tr></thead><tbody>${mine.map(p=>`<tr><td>${fdate(p.paid_on)}</td><td style="white-space:normal">${PK[p.kind]}${p.description?'<br><span class="muted">'+esc(p.description)+'</span>':''}${p.message_text?'<br><span class="muted">Message: '+esc(p.message_text)+'</span>':''}</td><td>${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?'<br>'+esc(p.reference):''}</td><td>${money(p.amount)}</td><td>${p.receipt_path?`<button class="sm ghost" data-por="${esc(p.receipt_path)}">View receipt</button> `:''}<button class="sm danger" data-pod="${p.id}" data-pof="${esc(p.receipt_path||'')}">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total used</th><th>${money(out)}</th><th></th></tr></tfoot></table></div></div>`;
-  $('po-c').onchange=()=>{poCase=$('po-c').value;payoutsUI(cases)};
+  const ep=mine.find(p=>String(p.id)===String(editPo))||null;
+  if(ep){$('po-d').value=ep.paid_on;$('po-k').value=ep.kind;$('po-a').value=ep.amount;$('po-m').value=ep.method;$('po-r').value=ep.reference||'';$('po-ds').value=ep.description||'';$('po-ms').value=ep.message_text||'';
+    $('f-po').querySelector('button[type=submit]').textContent='Save changes';$('f-po').insertAdjacentHTML('beforeend',' <button type="button" id="po-x" class="ghost">Cancel editing</button>');$('po-x').onclick=()=>{editPo=null;payoutsUI(cases)}}
+  box.querySelectorAll('[data-pod]').forEach(b=>b.insertAdjacentHTML('beforebegin',`<button type="button" class="sm ghost" data-poe="${esc(b.dataset.pod)}">Edit</button> `));
+  box.querySelectorAll('[data-poe]').forEach(b=>b.onclick=()=>{editPo=b.dataset.poe;payoutsUI(cases).then(()=>$('f-po').scrollIntoView())});
+  $('po-c').onchange=()=>{poCase=$('po-c').value;editPo=null;payoutsUI(cases)};
   $('po-bal').onclick=()=>{if(bal>0){$('po-a').value=bal;$('po-k').value='beneficiary';if(!$('po-ds').value)$('po-ds').value='Balance of the money collected'}else say('There is no balance left for this case.')};
   $('po-print').onclick=()=>{goTab('rep');$('rt').value='caseacct';$('rt').onchange();$('rcase').value=poCase;$('f-rep').requestSubmit()};
   $('f-po').onsubmit=e=>{e.preventDefault();run(async()=>{
     const a=+$('po-a').value,m=$('po-m').value,ref=$('po-r').value.trim(),msg=$('po-ms').value.trim();
     if(!(a>0))throw new Error('Enter the amount.');
     if(m==='mpesa'&&!ref&&!msg)throw new Error('For M-Pesa, enter the M-Pesa code or paste the message.');
-    if(a>bal+0.004&&!confirm(`This is more than the balance held for this case (${money(Math.max(bal,0))}). Save anyway?`))return;
+    const free=bal+(ep?Number(ep.amount):0);
+    if(a>free+0.004&&!confirm(`This is more than the balance held for this case (${money(Math.max(free,0))}). Save anyway?`))return;
     const fl=$('po-f').files[0];let rp=null;
     if(fl){if(fl.size>5242880)throw new Error('The photo is too large. Please use a photo under 5 MB.');if(!/^image\//.test(fl.type))throw new Error('Please choose a photo (an image file).');
       rp=poCase+'/'+Date.now()+'-'+fl.name.replace(/[^A-Za-z0-9._-]/g,'_');const up=await db.storage.from('case-receipts').upload(rp,fl,{contentType:fl.type});
       if(up.error)throw new Error('The photo could not be uploaded. Run supabase-case-receipts.sql in Supabase first. ('+up.error.message+')')}
-    const r=await db.from('case_payouts').insert({...(rp?{receipt_path:rp}:{}),case_id:poCase,paid_on:$('po-d').value,kind:$('po-k').value,amount:a,method:m,reference:ref||null,description:$('po-ds').value.trim()||null,message_text:msg||null});if(r.error)throw r.error;
+    const row={...(rp?{receipt_path:rp}:{}),case_id:poCase,paid_on:$('po-d').value,kind:$('po-k').value,amount:a,method:m,reference:ref||null,description:$('po-ds').value.trim()||null,message_text:msg||null};
+    const r=ep?await db.from('case_payouts').update(row).eq('id',ep.id).select('id'):await db.from('case_payouts').insert(row);if(r.error)throw r.error;
+    if(ep&&!r.data.length)throw new Error('The change was not saved. Run D-edit-entries.sql in Supabase first.');editPo=null;
     say('Saved.');await casesTab()})};
   document.querySelectorAll('[data-por]').forEach(b=>b.onclick=()=>run(async()=>{const{data,error}=await db.storage.from('case-receipts').createSignedUrl(b.dataset.por,120);if(error)throw error;window.open(data.signedUrl,'_blank','noopener')}));
   document.querySelectorAll('[data-pod]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this record?'))return;const r=await db.from('case_payouts').delete().eq('id',b.dataset.pod);if(r.error)throw r.error;if(b.dataset.pof)await db.storage.from('case-receipts').remove([b.dataset.pof]);say('Deleted.');await casesTab()}));
@@ -420,6 +428,10 @@ async function expTab(){
    <div><label for="eam">Amount (KSh)</label><input id="eam" type="number" min="1" step="1" value="${esc(x.amount||'')}" required></div>
    <div><label for="ep">Paid to (optional)</label><input id="ep" value="${esc(x.payee)}"></div>
    <div><label for="ecs">Welfare case (optional)</label><select id="ecs"><option value="">None</option>${(cs.data||[]).map(k=>`<option value="${esc(k.id)}"${x.case_id===k.id?' selected':''}>${esc(k.title)}</option>`).join('')}</select></div></div>
+   <div class="grid2"><div><label for="em">Paid by</label><select id="em" required><option value="">Choose</option>${['M-Pesa','Bank','Cash'].map(v=>`<option${x.method===v?' selected':''}>${v}</option>`).join('')}</select></div>
+   <div><label for="er">Transaction code (M-Pesa or bank)</label><input id="er" value="${esc(x.reference||'')}"></div></div>
+   <label for="emsg">Payment message (M-Pesa or bank)</label><textarea id="emsg" rows="2">${esc(x.message_text||'')}</textarea>
+   <label style="display:block"><input type="checkbox" id="enm" style="width:auto"${x.message_missing?' checked':''}> No message available</label>
    <label for="edesc">Description and supporting details</label><textarea id="edesc" rows="2" required>${esc(x.description)}</textarea>
    <button type="submit">${x.id?'Save changes':'Record expense'}</button>${x.id?' <button type="button" id="ex" class="ghost">Cancel</button>':''}</form></div>
    <div class="card"><h2>Expenses</h2><div class="grid2"><div><label for="ff">From</label><input id="ff" type="date" value="${esc(f.from)}"></div><div><label for="ft">To</label><input id="ft" type="date" value="${esc(f.to)}"></div>
@@ -428,8 +440,9 @@ async function expTab(){
    <div class="scroll"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Paid to</th><th>Amount</th><th>Last changed</th><th></th></tr></thead><tbody>
    ${r.data.map(y=>`<tr><td>${fdate(y.spent_on)}</td><td>${esc(y.category)}</td><td style="white-space:normal">${esc(y.description)}</td><td>${esc(y.payee)}</td><td>${money(y.amount)}</td><td>${fdate(y.updated_at)}</td><td><button class="sm ghost" data-ee="${y.id}">Edit</button> <button class="sm danger" data-ex="${y.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">No expenses match.</td></tr>'}</tbody></table></div></div>`;
   $('f-exp').onsubmit=e=>{e.preventDefault();run(async()=>{
-    const row={spent_on:$('ed').value,category:$('ec').value.trim(),description:$('edesc').value.trim(),amount:+$('eam').value,payee:$('ep').value.trim()||null,case_id:$('ecs').value||null};
-    const w=x.id?await db.from('expenses').update(row).eq('id',x.id):await db.from('expenses').insert(row);if(w.error)throw w.error;
+    const row={spent_on:$('ed').value,category:$('ec').value.trim(),description:$('edesc').value.trim(),amount:+$('eam').value,payee:$('ep').value.trim()||null,case_id:$('ecs').value||null,method:$('em').value};
+    const cash=row.method==='Cash';row.reference=cash?null:$('er').value.trim()||null;row.message_text=cash?null:$('emsg').value.trim()||null;row.message_missing=!cash&&$('enm').checked;
+    const w=x.id?await db.from('expenses').update(row).eq('id',x.id).select('id'):await db.from('expenses').insert(row);if(w.error)throw w.error;if(x.id&&!w.data.length)throw new Error('The change was not saved. Run D-edit-entries.sql in Supabase first.');
     say(x.id?'Expense updated. The earlier version is kept in the edit log.':'Expense recorded.');editExp=null;await refresh()})};
   if($('ex'))$('ex').onclick=()=>{editExp=null;expTab()};
   ['ff','ft','fc'].forEach(k=>$(k).onchange=()=>{expF={from:$('ff').value,to:$('ft').value,cat:$('fc').value};expTab()});
@@ -730,7 +743,7 @@ const REP={
   const po=await fetchAll(()=>db.from('case_payouts').select('*').order('paid_on').order('created_at')),L=[],rows=[];let gC=0,gO=0;
   const allItems=await itemRows();
   for(const c of cs){const mine=po.filter(p=>p.case_id===c.id),coll=N(c.collected),out=mine.reduce((a,p)=>a+N(p.amount),0),bal=coll-out,nm=c.beneficiary_name;
-   L.push({c:'mh',t:nm},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
+   L.push({c:'mh',t:'Beneficiary: '+nm},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
    rows.push([nm,'Total collected',coll]);
    mine.forEach(p=>{const t=`${fdate(p.paid_on)} · ${PK[p.kind]} · ${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?' '+p.reference:''}${p.description?' · '+p.description:''}${p.receipt_path?' · receipt photo on file':''}`;
      L.push({c:'ln',t,v:N(p.amount)});if(p.message_text)L.push({c:'note',t:'Message: '+p.message_text});rows.push([nm,t+(p.message_text?' | Message: '+p.message_text:''),-N(p.amount)])});
@@ -790,6 +803,7 @@ function drawRep(k,r){
   else{
     const tr=(cells)=>String(cells[0]).startsWith('§')?`<tr class="gh"><td colspan="${r.cols.length}">${esc(String(cells[0]).slice(1))}</td></tr>`:`<tr${(String(cells[1]).startsWith('Total for ')||String(cells[0]).startsWith('Total for '))?' class="subt"':''}>${cells.map((v,i)=>{const t=r.cols[i][1];return `<td${['m','n','d','k'].includes(t)?` style="${['m','n','k'].includes(t)?'text-align:right;':''}white-space:nowrap"`:''}>${fm(t,v)}</td>`}).join('')}</tr>`;
     $('rout').innerHTML=`<div class="card">${tools}<div class="rep">${rHead(REP[k].t,r.desc+(r.cols.some(c=>c[1]==='m')?' · Amounts in KSh':''))}<div class="scroll"><table><thead><tr>${r.cols.map(c=>`<th${c[1]==='m'||c[1]==='k'?' style="text-align:right"':''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${r.rows.map(tr).join('')||`<tr><td colspan="${r.cols.length}" class="muted">No records for these filters.</td></tr>`}</tbody>${r.totals?`<tfoot>${tr(r.totals)}</tfoot>`:''}</table></div>${sign}</div></div>`}
+  loadChair();
   $('rprint').onclick=()=>run(async()=>{await loadChair();const st=document.createElement('style');st.textContent=r.cols&&r.cols.length>9?'@page{size:A4 landscape}':'';document.head.appendChild(st);try{print()}finally{st.remove()}});
   $('rcsv').onclick=()=>{const q=v=>`"${String(v??'').replace(/"/g,'""')}"`,all=[r.cols.map(c=>c[0]),...r.rows.map(x=>x.map(v=>String(v).startsWith('§')?String(v).slice(1):v)),...(r.totals?[r.totals]:[])];
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+all.map(x=>x.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=`kawuor-${k}-${today()}.csv`;document.body.appendChild(a);a.click();a.remove()}}
