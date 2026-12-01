@@ -312,11 +312,34 @@ let editCase=null,editExp=null,editAnn=null,expF={from:'',to:'',cat:''},caseF=''
 
 let poCase=null,hasClosed=false;
 const PK={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense paid by the Treasurer',other:'Other use of case funds'};
+/* Items given to a welfare case (clothes, shoes, coffin...). Not cash: never counted as income. */
+const itemRows=async()=>{const q=await db.from('case_items').select('*').order('given_on').order('created_at');if(q.error)throw new Error('Run C-case-items.sql in Supabase first. ('+q.error.message+')');return q.data};
+const itemText=i=>`${i.quantity} × ${i.item}${i.est_value!=null?' (estimated '+money(i.est_value)+', not cash)':''}`;
+function itemNote(i,c){return docShell('Acknowledgement of items received',`<p><b>Received from:</b> ${esc(i.giver_name)}${i.member_id?' (member)':' (non-member)'}<br><b>Date given:</b> ${fdate(i.given_on)}<br><b>Welfare case:</b> ${esc(c?c.title+' ('+c.beneficiary_name+')':'')}<br><b>Received by:</b> ${esc(i.received_by||'')}</p><p>We acknowledge with thanks: <b>${esc(itemText(i))}</b>.</p>${i.note?`<p>Note: ${esc(i.note)}</p>`:''}`)}
+async function itemsUI(cases){
+  let box=$('cit');if(!box){box=document.createElement('div');box.id='cit';$('cpo').after(box)}
+  let all;try{all=await itemRows()}catch(e){box.innerHTML=`<div class="card"><h2>Items given</h2><p class="muted">${esc(e.message)}</p></div>`;return}
+  const c=cases.find(x=>x.id===poCase),mine=all.filter(i=>i.case_id===poCase);
+  box.innerHTML=`<div class="card"><h2>Items given: ${esc(c.title)} (${esc(c.beneficiary_name)})</h2><p class="muted">For things given instead of or besides money. A member who gives any item has met their target for this case. Items are not counted as cash. Choose the case in the box above.</p>
+   <form id="f-it"><div class="grid2"><div><label for="it-m">Given by</label><select id="it-m"><option value="">Non-member (type the name)</option>${members.map(m=>`<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('')}</select></div>
+   <div id="it-nw"><label for="it-n">Non-member's name</label><input id="it-n"></div><div><label for="it-d">Date given</label><input id="it-d" type="date" value="${today()}" required></div>
+   <div><label for="it-i">Item</label><input id="it-i" placeholder="e.g. coffin, shoes, clothes" required></div><div><label for="it-q">Quantity</label><input id="it-q" type="number" min="1" step="1" value="1" required></div>
+   <div><label for="it-v">Estimated value, KSh (optional)</label><input id="it-v" type="number" min="0" step="any"></div><div><label for="it-r">Received by</label><input id="it-r"></div></div>
+   <label for="it-t">Notes (optional, admin only)</label><input id="it-t"><button type="submit">Save item</button></form>
+   <div class="scroll" style="margin-top:1rem"><table><thead><tr><th>Date</th><th>Given by</th><th>Item</th><th></th></tr></thead><tbody>${mine.map(i=>`<tr><td>${fdate(i.given_on)}</td><td>${esc(i.giver_name)}</td><td style="white-space:normal">${esc(itemText(i))}</td><td><button type="button" class="sm ghost" data-itp="${i.id}">Print note</button> <button type="button" class="sm danger" data-itd="${i.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No items recorded.</td></tr>'}</tbody></table></div></div>`;
+  $('it-m').onchange=()=>{$('it-nw').hidden=!!$('it-m').value};
+  $('f-it').onsubmit=e=>{e.preventDefault();run(async()=>{const id=$('it-m').value,name=id?members.find(m=>m.member_id===id).full_name:$('it-n').value.trim(),item=$('it-i').value.trim();
+    if(!name)throw new Error('Choose the member or type the name of the giver.');if(!item)throw new Error('Type the item.');
+    const r=await db.from('case_items').insert({case_id:poCase,member_id:id||null,giver_name:name,given_on:$('it-d').value,item,quantity:+$('it-q').value,est_value:$('it-v').value===''?null:+$('it-v').value,received_by:$('it-r').value.trim()||null,note:$('it-t').value.trim()||null});
+    if(r.error)throw r.error;say('Item recorded.');await itemsUI(cases)})};
+  box.querySelectorAll('[data-itp]').forEach(b=>b.onclick=()=>run(()=>printDoc(itemNote(mine.find(i=>String(i.id)===b.dataset.itp),c))));
+  box.querySelectorAll('[data-itd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this item record?'))return;const r=await db.from('case_items').delete().eq('id',b.dataset.itd);if(r.error)throw r.error;await itemsUI(cases)}))}
 async function payoutsUI(cases){
   const box=$('cpo'),pr=await db.from('case_payouts').select('*').order('paid_on').order('created_at');
   if(pr.error){box.innerHTML='<div class="card"><h2>Accounting for collected money</h2><p class="muted">Run the file supabase-case-accounts.sql in Supabase first (it creates the place where these records are kept), then reload this page.</p></div>';return}
   if(!cases.length){box.innerHTML='';return}
   if(!poCase||!cases.find(c=>c.id===poCase))poCase=cases[0].id;
+  await itemsUI(cases);
   const c=cases.find(c=>c.id===poCase),mine=pr.data.filter(p=>p.case_id===poCase),coll=Number(c.collected||0),out=mine.reduce((a,p)=>a+Number(p.amount),0),bal=coll-out;
   box.innerHTML=`<div class="card"><h2>Accounting for collected money</h2><p class="muted">Record how the money collected for a case was used: sent to the beneficiary, or spent by the Treasurer on funeral and support expenses. Attach the M-Pesa message or a note.</p>
    <div class="grid2"><div><label for="po-c">Welfare case</label><select id="po-c">${cases.map(x=>`<option value="${x.id}"${x.id===poCase?' selected':''}>${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')}</select></div></div>
@@ -450,8 +473,11 @@ async function eligCheck(id){
   /* The full reinstatement list counts every unpaid month since joining. */
   const allArrears=mo.filter(r=>r.period<curM()&&r.period>=sinceM&&(r.status==='unpaid'||r.status==='partial')&&N(r.due_amount)-N(r.paid)>0).map(r=>({period:r.period,bal:N(r.due_amount)-N(r.paid)})).sort((a,b)=>a.period<b.period?-1:1);
   const paidBy={};pm.forEach(p=>{const c=p.case_id||(p.breakdown&&p.breakdown.from_case_id);if(c)paidBy[c]=(paidBy[c]||0)+N(p.amount)});(cr.error?[]:cr.data).forEach(x=>{paidBy[x.case_id]=(paidBy[x.case_id]||0)+N(x.amount)});
-  const unmet=cs.filter(c=>c.case_type==='bereavement'&&c.case_date>=CASE_FROM&&c.case_date>=since&&msList.some(x=>String(x.joined_on).slice(0,10)<=c.case_date&&(!x.deregistered_on||String(x.deregistered_on).slice(0,10)>=c.case_date))).map(c=>{const req=need(c),p=paidBy[c.id]||0;return{title:c.title,who:c.beneficiary_name,date:c.case_date,req,paid:p,short:req-p}}).filter(o=>o.short>0);
+  const unmet=cs.filter(c=>c.case_type==='bereavement'&&c.case_date>=CASE_FROM&&c.case_date>=since&&msList.some(x=>String(x.joined_on).slice(0,10)<=c.case_date&&(!x.deregistered_on||String(x.deregistered_on).slice(0,10)>=c.case_date))).map(c=>{const req=need(c),p=paidBy[c.id]||0;return{id:c.id,title:c.title,who:c.beneficiary_name,date:c.case_date,req,paid:p,short:req-p}}).filter(o=>o.short>0);
   const full=mo.filter(r=>N(r.due_amount)>0&&N(r.paid)>=N(r.due_amount)).length;
+  /* A member who gave an item has met the target for that case. */
+  const gave=await db.from('case_items').select('case_id').eq('member_id',id);if(gave.error)throw new Error('Run C-case-items.sql in Supabase first. ('+gave.error.message+')');
+  const gaveSet=new Set((gave.data||[]).map(x=>String(x.case_id)));for(let i=unmet.length-1;i>=0;i--)if(gaveSet.has(String(unmet[i].id)))unmet.splice(i,1);
   const sumA=arrears.reduce((a,x)=>a+x.bal,0),sumU=unmet.reduce((a,x)=>a+x.short,0),fine=arrears.length*fineRate;
   return{m,cur,allArrears,dereg,invoice,expired,long:arrears.length>SHORT_LIMIT,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'522533',account:S.pay_account||'7957542',full,
     mo,eligible:!!cur&&!dereg&&!regShort&&!arrears.length&&!unmet.length,completed12:!!cur&&!dereg&&!arrears.length&&full>=12}}
@@ -638,11 +664,12 @@ const REP={
   const kind=Object.fromEntries((wk.error?[]:wk.data).map(r=>[r.id,r.beneficiary_kind])),rates=rt.error?[]:rt.data,nameOf=Object.fromEntries(members.map(m=>[m.member_id,m.full_name]));
   const need=c=>{const k=kind[c.id]==='child'?'bereavement_child':kind[c.id]==='in_law'?'bereavement_in_law':'bereavement_parent_or_elder',r=rates.filter(x=>x.rate_type===k&&x.effective_from<=c.case_date).sort((a,b)=>a.effective_from<b.effective_from?1:-1)[0];return r?Number(r.amount):(kind[c.id]==='in_law'?500:kind[c.id]==='child'&&c.case_date>='2026-07-01'?1000:1500)};
   const rows=[];let gReq=0,gPaid=0,gShort=0,nMem=0;
+  const items=await itemRows();
   for(const c of cs.filter(c=>c.case_type==='bereavement'&&c.case_date>=CASE_FROM)){
     const req=need(c),label='§Beneficiary: '+c.beneficiary_name,paid={};rows.push([label,'','','','']);
     pay.filter(p=>(p.case_id||(p.breakdown&&p.breakdown.from_case_id))===c.id).forEach(p=>{paid[p.member_id]=(paid[p.member_id]||0)+Number(p.amount)});
     const mm=new Map();ms.filter(x=>String(x.joined_on).slice(0,10)<=c.case_date&&(!x.deregistered_on||String(x.deregistered_on).slice(0,10)>=c.case_date)&&(!f.member||x.member_id===f.member)&&nameOf[x.member_id]).forEach(x=>{if(!mm.has(x.member_id))mm.set(x.member_id,x.number)});
-    const short=[...mm].map(([id,num])=>({name:nameOf[id],num,p:paid[id]||0})).filter(o=>o.p<req).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    const short=[...mm].filter(([id])=>!items.some(i=>i.case_id===c.id&&i.member_id===id)).map(([id,num])=>({name:nameOf[id],num,p:paid[id]||0})).filter(o=>o.p<req).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
     short.forEach(o=>rows.push([o.name,o.num,req,o.p,req-o.p]));
     if(short.length){const sp=short.reduce((a,o)=>a+o.p,0),sr=req*short.length;rows.push(['Total for this case','',sr,sp,sr-sp]);gReq+=sr;gPaid+=sp;gShort+=sr-sp;nMem+=short.length}
     else rows.push(['Everyone met the target','','','',''])}
@@ -701,16 +728,24 @@ const REP={
  caseacct:{t:'Welfare case accounts (collected and how used)',u:'Welfare case, or From and to dates (case date)',run:async f=>{
   const N=x=>Number(x||0),cs=await fetchAll(()=>{let b=db.from('v_case_progress').select('id,title,beneficiary_name,case_date,collected').order('case_date').order('id');return f.case?b.eq('id',f.case):b.gte('case_date',f.from).lte('case_date',f.to)});
   const po=await fetchAll(()=>db.from('case_payouts').select('*').order('paid_on').order('created_at')),L=[],rows=[];let gC=0,gO=0;
+  const allItems=await itemRows();
   for(const c of cs){const mine=po.filter(p=>p.case_id===c.id),coll=N(c.collected),out=mine.reduce((a,p)=>a+N(p.amount),0),bal=coll-out,nm=c.beneficiary_name;
    L.push({c:'mh',t:nm},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
    rows.push([nm,'Total collected',coll]);
    mine.forEach(p=>{const t=`${fdate(p.paid_on)} · ${PK[p.kind]} · ${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?' '+p.reference:''}${p.description?' · '+p.description:''}${p.receipt_path?' · receipt photo on file':''}`;
      L.push({c:'ln',t,v:N(p.amount)});if(p.message_text)L.push({c:'note',t:'Message: '+p.message_text});rows.push([nm,t+(p.message_text?' | Message: '+p.message_text:''),-N(p.amount)])});
    if(!mine.length)L.push({c:'ln',t:'Nothing recorded as used yet',v:0});
-   L.push({c:'tot',t:'Total used',v:out},{c:'fin',t:bal<0?'Overspent (to be covered)':'Balance held for this case',v:bal});rows.push([nm,bal<0?'Overspent':'Balance held',bal]);gC+=coll;gO+=out}
+   const its=allItems.filter(i=>i.case_id===c.id);
+   L.push({c:'tot',t:'Total used',v:out},{c:'fin',t:bal<0?'Overspent (to be covered)':'Balance held for this case',v:bal});
+   if(its.length){L.push({c:'sec',t:'Items given (not cash)'});its.forEach(i=>{const t=`${fdate(i.given_on)} · ${i.giver_name} · ${itemText(i)}`;L.push({c:'ln',t});rows.push([nm,'Item: '+t,''])})}
+  rows.push([nm,bal<0?'Overspent':'Balance held',bal]);gC+=coll;gO+=out}
   if(cs.length>1)L.push({c:'mh',t:'Summary of all cases listed'},{c:'ln',t:'Total collected',v:gC},{c:'ln',t:'Total used',v:gO},{c:'fin',t:'Balance held',v:gC-gO});
   if(!cs.length)throw new Error('No welfare cases found for these filters.');
   return{cols:[['Welfare case'],['Item'],['Amount','m']],rows,totals:null,desc:f.case?'Single case':range(f),stmt:{title:'Welfare case accounts: money collected and how it was used',period:f.case?'Case account as at '+fdate(today()):range(f)+' (case date) · as at '+fdate(today()),L,sub:true}}}},
+ items:{t:'Items given to welfare cases (not cash)',u:'From and to dates, member (optional)',run:async f=>{
+  const cs=await fetchAll(()=>db.from('v_case_progress').select('id,title,beneficiary_name').order('id'));
+  const rows=(await itemRows()).filter(i=>(!f.from||i.given_on>=f.from)&&(!f.to||i.given_on<=f.to)&&(!f.member||i.member_id===f.member)).map(i=>{const c=cs.find(x=>x.id===i.case_id)||{};return[i.given_on,i.giver_name,i.member_id?'Member':'Non-member',c.beneficiary_name||'',i.item,i.quantity,i.est_value==null?'':i.est_value]});
+  return{cols:[['Date','d'],['Given by'],['Type'],['Case (beneficiary)'],['Item'],['Qty'],['Est. value','m']],rows,totals:['Total estimated value (not cash)',null,null,null,null,null,rows.reduce((a,r)=>a+Number(r[6]||0),0)],desc:range(f)}}},
  funarr:{t:'Funeral contribution arrears (late bereavement contributions)',u:'From and to dates, member (optional)',run:async f=>{
   const rows=(await fetchAll(payQ(f,'special'))).filter(r=>incType(r)==='funeral_arrears').map(r=>[r.paid_on,r.who,r.number||'',(r.breakdown&&r.breakdown.from_case)||'',r.amount,r.method,r.reference||'']);
   return{cols:[['Date','d'],['Member'],['No.'],['Bereavement case (beneficiary)'],['Amount','m'],['Method'],['Code']],rows,totals:['Total',null,null,null,sum(rows,4),null,null],desc:range(f)+' · contributions paid more than 14 days after the case was closed, counted as income'}}},
@@ -812,6 +847,7 @@ async function profile(id){
   for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','set','doc','aud','oi','of'])$('p-'+t).hidden=true;
   $('p-prof').hidden=false;scrollTo(0,0);
   $('pb').onclick=()=>goTab('members');
+  db.from('case_items').select('*').eq('member_id',id).order('given_on').then(q=>{if(q.error||!q.data.length)return;$('p-prof').insertAdjacentHTML('beforeend',`<div class="card"><h2>Items given to welfare cases</h2><ul>${q.data.map(i=>`<li>${fdate(i.given_on)}: ${esc(itemText(i))}</li>`).join('')}</ul></div>`)});
   $('pnote').onclick=()=>run(()=>checkArrears(id));
   $('pprint').onclick=()=>run(async()=>{await loadChair();document.body.classList.add('stmt-mode');print();document.body.classList.remove('stmt-mode')});
   document.querySelectorAll('[data-pe2]').forEach(b=>b.onclick=()=>run(async()=>{editPay=pm.data.find(p=>p.id===b.dataset.pe2);await payTab();goTab('pay');scrollTo(0,0)}));
