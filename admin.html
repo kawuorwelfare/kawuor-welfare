@@ -314,7 +314,7 @@ let poCase=null,hasClosed=false,editPo=null;
 const PK={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense paid by the Treasurer',other:'Other use of case funds'};
 /* Items given to a welfare case (clothes, shoes, coffin...). Not cash: never counted as income. */
 const itemRows=async()=>{const q=await db.from('case_items').select('*').order('given_on').order('created_at');if(q.error)throw new Error('Run C-case-items.sql in Supabase first. ('+q.error.message+')');return q.data};
-const itemText=i=>`${i.quantity} × ${i.item}${i.est_value!=null?' (estimated '+money(i.est_value)+', not cash)':''}`;
+const itemText=i=>(Number(i.quantity)>1?i.quantity+' × ':'')+i.item;
 function itemNote(i,c){return docShell('Acknowledgement of items received',`<p><b>Received from:</b> ${esc(i.giver_name)}${i.member_id?' (member)':' (non-member)'}<br><b>Date given:</b> ${fdate(i.given_on)}<br><b>Welfare case:</b> ${esc(c?c.title+' ('+c.beneficiary_name+')':'')}<br><b>Received by:</b> ${esc(i.received_by||'')}</p><p>We acknowledge with thanks: <b>${esc(itemText(i))}</b>.</p>${i.note?`<p>Note: ${esc(i.note)}</p>`:''}`)}
 async function itemsUI(cases){
   let box=$('cit');if(!box){box=document.createElement('div');box.id='cit';$('cpo').after(box)}
@@ -323,15 +323,19 @@ async function itemsUI(cases){
   box.innerHTML=`<div class="card"><h2>Items given: ${esc(c.title)} (${esc(c.beneficiary_name)})</h2><p class="muted">For things given instead of or besides money. A member who gives any item has met their target for this case. Items are not counted as cash. Choose the case in the box above.</p>
    <form id="f-it"><div class="grid2"><div><label for="it-m">Given by</label><select id="it-m"><option value="">Non-member (type the name)</option>${members.map(m=>`<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('')}</select></div>
    <div id="it-nw"><label for="it-n">Non-member's name</label><input id="it-n"></div><div><label for="it-d">Date given</label><input id="it-d" type="date" value="${today()}" required></div>
-   <div><label for="it-i">Item</label><input id="it-i" placeholder="e.g. coffin, shoes, clothes" required></div><div><label for="it-q">Quantity</label><input id="it-q" type="number" min="1" step="1" value="1" required></div>
-   <div><label for="it-v">Estimated value, KSh (optional)</label><input id="it-v" type="number" min="0" step="any"></div><div><label for="it-r">Received by</label><input id="it-r"></div></div>
-   <label for="it-t">Notes (optional, admin only)</label><input id="it-t"><button type="submit">Save item</button></form>
-   <div class="scroll" style="margin-top:1rem"><table><thead><tr><th>Date</th><th>Given by</th><th>Item</th><th></th></tr></thead><tbody>${mine.map(i=>`<tr><td>${fdate(i.given_on)}</td><td>${esc(i.giver_name)}</td><td style="white-space:normal">${esc(itemText(i))}</td><td><button type="button" class="sm ghost" data-itp="${i.id}">Print note</button> <button type="button" class="sm danger" data-itd="${i.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No items recorded.</td></tr>'}</tbody></table></div></div>`;
+   <div><label for="it-r">Received by</label><input id="it-r"></div></div>
+   <h3>Items</h3><div id="it-lines"></div><p><button type="button" id="it-add" class="sm ghost">+ Add another item</button></p>
+   <label for="it-t">Notes (optional, admin only)</label><input id="it-t"><button type="submit">Save all items</button></form>
+   <div class="scroll" style="margin-top:1rem"><table><thead><tr><th>Date</th><th>Given by</th><th>Item</th><th></th></tr></thead><tbody>${mine.map(i=>`<tr><td>${fdate(i.given_on)}</td><td>${esc(i.giver_name)}</td><td style="white-space:normal">${esc(itemText(i))}${i.est_value!=null?' <span class="muted">(est. '+money(i.est_value)+')</span>':''}</td><td><button type="button" class="sm ghost" data-itp="${i.id}">Print note</button> <button type="button" class="sm danger" data-itd="${i.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No items recorded.</td></tr>'}</tbody></table></div></div>`;
+  const addIt=()=>{const r=document.createElement('div');r.className='grid2 it-line';r.innerHTML='<div><label>Item<input class="it-i" placeholder="e.g. coffin, shoes, clothes"></label></div><div><label>Quantity<input class="it-q" type="number" min="1" step="1" value="1"></label></div><div><label>Estimated value, KSh (optional)<input class="it-v" type="number" min="0" step="any"></label></div><div><button type="button" class="sm ghost">Remove</button></div>';r.querySelector('button').onclick=()=>r.remove();$('it-lines').appendChild(r)};
+  addIt();$('it-add').onclick=addIt;
   $('it-m').onchange=()=>{$('it-nw').hidden=!!$('it-m').value};
-  $('f-it').onsubmit=e=>{e.preventDefault();run(async()=>{const id=$('it-m').value,name=id?members.find(m=>m.member_id===id).full_name:$('it-n').value.trim(),item=$('it-i').value.trim();
-    if(!name)throw new Error('Choose the member or type the name of the giver.');if(!item)throw new Error('Type the item.');
-    const r=await db.from('case_items').insert({case_id:poCase,member_id:id||null,giver_name:name,given_on:$('it-d').value,item,quantity:+$('it-q').value,est_value:$('it-v').value===''?null:+$('it-v').value,received_by:$('it-r').value.trim()||null,note:$('it-t').value.trim()||null});
-    if(r.error)throw r.error;say('Item recorded.');await itemsUI(cases)})};
+  $('f-it').onsubmit=e=>{e.preventDefault();run(async()=>{const id=$('it-m').value,name=id?members.find(m=>m.member_id===id).full_name:$('it-n').value.trim();
+    if(!name)throw new Error('Choose the member or type the name of the giver.');
+    const rows=[...box.querySelectorAll('.it-line')].map(l=>({item:l.querySelector('.it-i').value.trim(),q:+l.querySelector('.it-q').value||1,v:l.querySelector('.it-v').value})).filter(x=>x.item).map(x=>({case_id:poCase,member_id:id||null,giver_name:name,given_on:$('it-d').value,item:x.item,quantity:x.q,est_value:x.v===''?null:+x.v,received_by:$('it-r').value.trim()||null,note:$('it-t').value.trim()||null}));
+    if(!rows.length)throw new Error('Type at least one item.');
+    const r=await db.from('case_items').insert(rows);if(r.error)throw r.error;
+    say(rows.length+' item(s) recorded.');await itemsUI(cases)})};
   box.querySelectorAll('[data-itp]').forEach(b=>b.onclick=()=>run(()=>printDoc(itemNote(mine.find(i=>String(i.id)===b.dataset.itp),c))));
   box.querySelectorAll('[data-itd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this item record?'))return;const r=await db.from('case_items').delete().eq('id',b.dataset.itd);if(r.error)throw r.error;await itemsUI(cases)}))}
 const poName=p=>p.kind==='beneficiary'?'Money sent to beneficiary'+(p.description?': '+p.description:''):(p.description||'Expense (no description entered)');
@@ -755,13 +759,13 @@ const REP={
   const po=await fetchAll(()=>db.from('case_payouts').select('*').order('paid_on').order('created_at')),L=[],rows=[];let gC=0,gO=0;
   const allItems=await itemRows();
   for(const c of cs){const mine=po.filter(p=>p.case_id===c.id),coll=N(c.collected),out=mine.reduce((a,p)=>a+N(p.amount),0),bal=coll-out,nm=c.beneficiary_name;
-   L.push({c:'mh',t:'Beneficiary: '+nm},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
-   rows.push([nm,'Total collected',coll]);
+   L.push({c:'mh',t:'Beneficiary: '+nm},{c:'ln',t:'Date case launched: '+fdate(c.case_date)},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
+   rows.push([nm,'Date case launched: '+fdate(c.case_date),'']);rows.push([nm,'Total collected',coll]);
    mine.forEach(p=>{const t=poName(p);L.push({c:'ln',t,v:N(p.amount)});rows.push([nm,t,-N(p.amount)])});
    if(!mine.length)L.push({c:'ln',t:'Nothing recorded as used yet',v:0});
    const its=allItems.filter(i=>i.case_id===c.id);
    L.push({c:'tot',t:'Total used',v:out},{c:'fin',t:bal<0?'Overspent (to be covered)':'Balance held for this case',v:bal});
-   if(its.length){L.push({c:'sec',t:'Items given (not cash)'});its.forEach(i=>{const t=`${fdate(i.given_on)} · ${i.giver_name} · ${itemText(i)}`;L.push({c:'ln',t});rows.push([nm,'Item: '+t,''])})}
+   if(its.length){L.push({c:'sec',t:'Items given (not cash)'});its.forEach(i=>{const t=`${i.giver_name} · ${itemText(i)}`;L.push({c:'ln',t});rows.push([nm,'Item: '+t,''])})}
   rows.push([nm,bal<0?'Overspent':'Balance held',bal]);gC+=coll;gO+=out}
   if(cs.length>1)L.push({c:'mh',t:'Summary of all cases listed'},{c:'ln',t:'Total collected',v:gC},{c:'ln',t:'Total used',v:gO},{c:'fin',t:'Balance held',v:gC-gO});
   if(!cs.length)throw new Error('No welfare cases found for these filters.');
