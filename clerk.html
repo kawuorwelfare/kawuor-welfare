@@ -36,8 +36,8 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <div id="c-nonw" hidden><label for="c-name">Name of the well-wisher</label><input id="c-name"></div>
 <label for="c-amt">Amount (KSh)</label><input id="c-amt" type="number" min="1" step="1" inputmode="numeric" required>
 <label for="c-date">Date paid</label><input id="c-date" type="date" required>
-<label for="c-meth">Paid by</label><select id="c-meth"><option>M-Pesa</option><option>Bank</option><option>Cash</option></select>
-<div id="c-extra"><label for="c-msg">Paste the payment message</label><textarea id="c-msg" rows="3"></textarea><span id="c-read" class="muted"></span>
+<label for="c-meth">Paid by</label><select id="c-meth"><option>M-Pesa</option><option>Cash</option></select>
+<div id="c-extra"><label for="c-msg">Paste the M-Pesa message</label><textarea id="c-msg" rows="3"></textarea><span id="c-read" class="muted"></span>
 <label for="c-ref">Transaction code</label><input id="c-ref" autocapitalize="characters"></div>
 <button type="submit" id="c-save">Save contribution</button></form>
 <div class="card"><h2>My recent entries</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>Case</th><th class="n">KSh</th><th>Status</th></tr></thead><tbody id="mine"></tbody></table></div></div>
