@@ -767,10 +767,11 @@ const REP={
  caseacct:{t:'Welfare case accounts (collected and how used)',u:'Welfare case, or From and to dates (case date)',run:async f=>{
   const N=x=>Number(x||0),cs=await fetchAll(()=>{let b=db.from('v_case_progress').select('id,title,beneficiary_name,case_date,collected').order('case_date').order('id');return f.case?b.eq('id',f.case):b.gte('case_date',f.from).lte('case_date',f.to)});
   const po=await fetchAll(()=>db.from('case_payouts').select('*').order('paid_on').order('created_at')),L=[],rows=[];let gC=0,gO=0;
-  const allItems=await itemRows();
+  const allItems=await itemRows(),wcr=await db.from('welfare_cases').select('id,closed_on,closed_at'),cl=Object.fromEntries((wcr.error?[]:wcr.data).map(r=>[r.id,r.closed_on||(r.closed_at?String(r.closed_at).slice(0,10):null)]));
   for(const c of cs){const mine=po.filter(p=>p.case_id===c.id),coll=N(c.collected),out=mine.reduce((a,p)=>a+N(p.amount),0),bal=coll-out,nm=c.beneficiary_name;
-   L.push({c:'mh',t:'Beneficiary: '+nm},{c:'ln',t:'Date case launched: '+fdate(c.case_date)},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
-   rows.push([nm,'Date case launched: '+fdate(c.case_date),'']);rows.push([nm,'Total collected',coll]);
+   const cd=cl[c.id],closeTxt=cd?fdate(cd):'Still open';
+   L.push({c:'mh',t:'Beneficiary: '+nm},{c:'ln',t:'Case: '+c.title},{c:'ln',t:'Date case launched: '+fdate(c.case_date)},{c:'ln',t:'Date case closed: '+closeTxt},{c:'sec',t:'Funds collected'},{c:'ln',t:'Contributions received for this case',v:coll},{c:'tot',t:'Total collected',v:coll},{c:'sec',t:'Use of funds'});
+   rows.push([nm,'Case: '+c.title,'']);rows.push([nm,'Date case launched: '+fdate(c.case_date),'']);rows.push([nm,'Date case closed: '+closeTxt,'']);rows.push([nm,'Total collected',coll]);
    mine.forEach(p=>{const t=poName(p);L.push({c:'ln',t,v:N(p.amount)});rows.push([nm,t,-N(p.amount)])});
    if(!mine.length)L.push({c:'ln',t:'Nothing recorded as used yet',v:0});
    const its=allItems.filter(i=>i.case_id===c.id);
