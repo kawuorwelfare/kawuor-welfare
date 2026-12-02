@@ -338,7 +338,7 @@ async function itemsUI(cases){
     say(rows.length+' item(s) recorded.');await itemsUI(cases)})};
   box.querySelectorAll('[data-itp]').forEach(b=>b.onclick=()=>run(()=>printDoc(itemNote(mine.find(i=>String(i.id)===b.dataset.itp),c))));
   box.querySelectorAll('[data-itd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Delete this item record?'))return;const r=await db.from('case_items').delete().eq('id',b.dataset.itd);if(r.error)throw r.error;await itemsUI(cases)}))}
-const poName=p=>p.kind==='beneficiary'?'Money sent to beneficiary'+(p.description?': '+p.description:''):(p.description||'Expense (no description entered)');
+const poName=p=>p.description||(p.kind==='beneficiary'?'Money sent to beneficiary':'Expense (no description entered)');
 async function payoutsUI(cases){
   const box=$('cpo'),pr=await db.from('case_payouts').select('*').order('paid_on').order('created_at');
   if(pr.error){box.innerHTML='<div class="card"><h2>Accounting for collected money</h2><p class="muted">Run the file supabase-case-accounts.sql in Supabase first (it creates the place where these records are kept), then reload this page.</p></div>';return}
@@ -366,7 +366,7 @@ async function payoutsUI(cases){
     row.querySelector('.po-desc').value=d;row.querySelector('.po-amt').value=a;row.querySelector('button').onclick=()=>{row.remove();sumForm()};$('po-lines').appendChild(row)};
   $('f-po').oninput=sumForm;$('po-add').onclick=()=>addLine();
   if(ep){$('po-d').value=ep.paid_on;$('po-m').value=ep.method;$('po-r').value=ep.reference||'';$('po-ms').value=ep.message_text||'';
-    if(ep.kind==='beneficiary')$('po-ben').value=ep.amount;else addLine(ep.description||'',ep.amount);
+    if(ep.kind==='beneficiary'&&!ep.description)$('po-ben').value=ep.amount;else addLine(ep.description||'',ep.amount);
     $('po-add').hidden=true;$('f-po').querySelector('button[type=submit]').textContent='Save changes';$('f-po').insertAdjacentHTML('beforeend',' <button type="button" id="po-x" class="ghost">Cancel editing</button>');$('po-x').onclick=()=>{editPo=null;payoutsUI(cases)}}
   else addLine();
   sumForm();
