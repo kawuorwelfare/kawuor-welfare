@@ -838,7 +838,9 @@ const REP={
     L.push({c:'tot',t:'Total reinstatement and support',v:pt.total});
     if(Math.abs(pt.total-rIncome)>0.005)L.push({c:'ln',t:'Unreconciled difference to income above',v:pt.total-rIncome})}
   const cr=N(r.case_received);let cd=N(r.case_disbursed);try{cd=(await fetchAll(()=>db.from('case_payouts').select('amount').gte('paid_on',f.from).lte('paid_on',f.to).order('id'))).reduce((a,x)=>a+N(x.amount),0)}catch(e){}
-  if(cr||cd)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum)'},{c:'ln',t:'Contributions received for welfare cases',v:cr},{c:'ln',t:'Less: paid out (beneficiaries and funeral/support expenses)',v:cd},{c:'tot',t:'Net movement for the period',v:cr-cd});
+  let crB=N(pr.case_received),cdB=0;try{cdB=(await fetchAll(()=>db.from('case_payouts').select('amount').lt('paid_on',f.from).order('id'))).reduce((a,x)=>a+N(x.amount),0)}catch(e){cdB=N(pr.case_disbursed)}
+  const heldB=crB-cdB;
+  if(cr||cd||Math.abs(heldB)>0.004)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum)'},...(Math.abs(heldB)>0.004?[{c:'ln',t:'Held for welfare cases at '+fdate(f.from)+' (received earlier, not yet paid out)',v:heldB}]:[]),{c:'ln',t:'Contributions received for welfare cases',v:cr},{c:'ln',t:'Less: paid out (beneficiaries and funeral/support expenses)',v:cd},{c:'tot',t:'Held for welfare cases at '+fdate(f.to),v:heldB+cr-cd});
   let sec='';const rows=[];L.forEach(x=>{if(x.c==='sec')sec=x.t;else if(x.v!==undefined)rows.push([x.c==='fin'||x.c==='head'||x.t.startsWith('Surplus')?'Result':sec,x.t,x.v])});
   return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f),stmt:{title:'Statement of income and expenditure',period:'For the period '+range(f),L}}}}
 };
