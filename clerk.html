@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Great Kawuor Welfare Group – Record contributions</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#f4f8f5;--surface:#fff;--ink:#12281d;--muted:#4a5d52;--brand:#1b5e3a;--brand-ink:#fff;--line:#d5e2d9;--ok:#1d7a4d;--warn:#a96a00;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1f16;--surface:#162b1f;--ink:#e9f2ec;--muted:#a3b8aa;--brand:#5fbf86;--brand-ink:#06190f;--line:#2a4535;--ok:#6fd39b;--warn:#d4a017;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:46rem;margin:0 auto;padding:0 1rem 3rem}header{border-bottom:1px solid var(--line)}header .wrap{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1rem}
+h1{font-size:1.1rem;margin:0}h2{margin:0 0 .8rem;font-size:1.2rem}.card{background:var(--surface);border:1px solid var(--line);border-radius:1rem;padding:1.1rem;margin:1rem 0}
+label{display:block;font-weight:600;margin:.7rem 0 .2rem}input,select,textarea{width:100%;padding:.6rem;border:1px solid var(--line);border-radius:.5rem;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;font-weight:700;padding:.55rem 1rem;border-radius:.5rem;border:2px solid var(--brand);background:var(--brand);color:var(--brand-ink);cursor:pointer}button.ghost{background:transparent;color:var(--ink)}button:disabled{opacity:.6}
+form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9rem}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:.4rem .3rem;text-align:left;font-size:.92rem}td.n,th.n{text-align:right}
+#msg{position:fixed;top:.8rem;left:50%;transform:translateX(-50%);z-index:9;width:min(92vw,40rem);padding:.8rem 1rem;border-radius:.5rem;font-weight:600;border:1px solid var(--line);background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.2)}
+#msg.bad{color:var(--bad);border-color:var(--bad)}#msg.ok{color:var(--ok);border-color:var(--ok)}.st-pending{color:var(--warn)}.st-approved{color:var(--ok)}.st-rejected{color:var(--bad)}
+</style>
+</head>
+<body>
+<div id="msg" hidden role="status"></div>
+<header><div class="wrap"><h1>Record welfare contributions</h1><button id="logout" class="ghost" hidden>Log out</button></div></header>
+<main class="wrap">
+<form id="f-login" class="card" hidden><h2>Log in</h2>
+<label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required>
+<label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password" required>
+<button type="submit">Log in</button></form>
+<div id="app" hidden>
+<form id="f-pay" class="card"><h2>New contribution</h2>
+<p class="muted">Your entries wait for the administrator to approve them. You can record welfare case contributions only.</p>
+<label for="c-case">Welfare case</label><select id="c-case" required></select>
+<label for="c-find">Contributor</label>
+<label style="font-weight:400;margin:0"><input type="checkbox" id="c-non" style="width:auto"> Not a member (friend or well-wisher)</label>
+<div id="c-mem"><input id="c-find" placeholder="Type a name or number to search" autocomplete="off"><select id="c-who" size="5" style="margin-top:.3rem"></select></div>
+<div id="c-nonw" hidden><label for="c-name">Name of the well-wisher</label><input id="c-name"></div>
+<label for="c-amt">Amount (KSh)</label><input id="c-amt" type="number" min="1" step="1" inputmode="numeric" required>
+<label for="c-date">Date paid</label><input id="c-date" type="date" required>
+<label for="c-meth">Paid by</label><select id="c-meth"><option>M-Pesa</option><option>Bank</option><option>Cash</option></select>
+<div id="c-extra"><label for="c-msg">Paste the payment message</label><textarea id="c-msg" rows="3"></textarea><span id="c-read" class="muted"></span>
+<label for="c-ref">Transaction code</label><input id="c-ref" autocapitalize="characters"></div>
+<button type="submit" id="c-save">Save contribution</button></form>
+<div class="card"><h2>My recent entries</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>Case</th><th class="n">KSh</th><th>Status</th></tr></thead><tbody id="mine"></tbody></table></div></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=i=>document.getElementById(i),db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=v=>Number(v).toLocaleString('en-KE'),
+ fdate=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'',
+ today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let mt;function say(t,bad){const m=$('msg');clearTimeout(mt);m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t;if(t&&!bad)mt=setTimeout(()=>{m.hidden=true},8000)}
+function friendly(e){if(e&&e.code==='23505')return 'That transaction code has already been recorded.';return (e&&e.message)||'Something went wrong. Please try again.'}
+async function run(f){try{say('');await f()}catch(e){say(friendly(e),true)}}
+function parseMsg(t){const s=String(t||'');let code=null,m=s.match(/\b([A-Z][A-Z0-9]{9})\b(?=[\s.,:-]*Confirmed)/);if(m)code=m[1];
+ if(!code){m=s.match(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])([A-Z0-9]{10})\b/);if(m)code=m[1]}
+ let amount=null;m=s.match(/(?:ksh?s?|kes)\.?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);if(m)amount=Number(m[1].replace(/,/g,''));return{code,amount}}
+let uid=null,members=[];
+$('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error)throw error})};
+$('logout').onclick=()=>db.auth.signOut();
+db.auth.onAuthStateChange((ev,s)=>{if(s&&s.user){if(s.user.id!==uid){uid=s.user.id;setTimeout(start,0)}}else{uid=null;$('app').hidden=true;$('logout').hidden=true;$('f-login').hidden=false}});
+db.auth.getSession().then(({data})=>{if(!data.session)$('f-login').hidden=false});
+async function start(){await run(async()=>{
+  $('f-login').hidden=true;$('logout').hidden=false;
+  const ok=await db.rpc('is_clerk');if(ok.error)throw ok.error;
+  if(!ok.data){$('app').hidden=true;say('This page is only for the contributions clerk. Your account does not have that role.',true);return}
+  const[c,m]=await Promise.all([db.rpc('clerk_cases'),db.rpc('clerk_members')]);if(c.error)throw c.error;if(m.error)throw m.error;
+  members=m.data||[];$('c-case').innerHTML=(c.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';
+  $('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine()})}
+function filter(){const q=$('c-find').value.trim().toLowerCase();$('c-who').innerHTML=members.filter(x=>!q||x.full_name.toLowerCase().includes(q)||String(x.number).toLowerCase().includes(q)).slice(0,60).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} · ${esc(x.number)}</option>`).join('');if($('c-who').options.length===1)$('c-who').selectedIndex=0}
+function sync(){const non=$('c-non').checked,cash=$('c-meth').value==='Cash';$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
+  const p=parseMsg($('c-msg').value);$('c-read').textContent=cash||!$('c-msg').value.trim()?'':p.code&&p.amount?`Found: code ${p.code}, amount KSh ${money(p.amount)}`:'Could not read the code and amount. Check the message or type the code.'}
+$('c-find').oninput=filter;$('c-non').onchange=sync;$('c-meth').onchange=sync;
+$('c-msg').oninput=()=>{sync();const p=parseMsg($('c-msg').value);if(p.code&&!$('c-ref').value)$('c-ref').value=p.code;if(p.amount&&!$('c-amt').value)$('c-amt').value=p.amount};
+async function mine(){const r=await db.rpc('clerk_my_entries');if(r.error)throw r.error;
+  $('mine').innerHTML=(r.data||[]).map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${esc(x.who)}</td><td>${esc(x.case_title||'')}</td><td class="n">${money(x.amount)}</td><td class="st-${esc(x.status)}">${x.status==='pending'?'Waiting for approval':x.status==='approved'?'Approved':'Rejected'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}
+$('f-pay').onsubmit=e=>{e.preventDefault();run(async()=>{
+  const non=$('c-non').checked,meth=$('c-meth').value,cash=meth==='Cash',btn=$('c-save');
+  if(!$('c-case').value)throw new Error('There is no case to record against.');
+  if(!non&&!$('c-who').value)throw new Error('Choose the member from the list.');
+  if(non&&!$('c-name').value.trim())throw new Error('Type the name of the well-wisher.');
+  const who=non?$('c-name').value.trim():$('c-who').selectedOptions[0].textContent,amt=+$('c-amt').value;
+  if(!confirm(`Record KSh ${money(amt)} from ${who}?`))return;
+  btn.disabled=true;try{
+    const r=await db.rpc('clerk_record_case_payment',{p_case_id:$('c-case').value,p_member_id:non?null:$('c-who').value,p_contributor_name:non?$('c-name').value.trim():null,p_amount:amt,p_paid_on:$('c-date').value,p_method:meth,p_reference:cash?null:$('c-ref').value.trim()||null,p_message_text:cash?null:$('c-msg').value.trim()||null});
+    if(r.error)throw r.error;
+    say('Saved. It will count once the administrator approves it.');$('c-amt').value='';$('c-msg').value='';$('c-ref').value='';$('c-name').value='';$('c-find').value='';filter();sync();await mine()}finally{btn.disabled=false}})};
+</script>
+</body>
+</html>
