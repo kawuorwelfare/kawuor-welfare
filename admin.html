@@ -847,10 +847,13 @@ const REP={
       ...(rs.monthly?[{c:'ln',t:'Of which: income under Monthly contributions (arrears and upfront months)',v:rs.monthly}]:[]),
       ...(rs.reg?[{c:'ln',t:'Of which: income under Registration fees',v:rs.reg}]:[]),
       ...(rs.toCase?[{c:'ln',t:'Of which: welfare case money, not income (Schedule 2)',v:rs.toCase}]:[]))}
-  const cr=N(r.case_received);let cd=N(r.case_disbursed);try{cd=(await fetchAll(()=>db.from('case_payouts').select('amount').gte('paid_on',f.from).lte('paid_on',f.to).order('id'))).reduce((a,x)=>a+N(x.amount),0)}catch(e){}
-  let crB=N(pr.case_received),cdB=0;try{cdB=(await fetchAll(()=>db.from('case_payouts').select('amount').lt('paid_on',f.from).order('id'))).reduce((a,x)=>a+N(x.amount),0)}catch(e){cdB=N(pr.case_disbursed)}
-  const heldB=crB-cdB;
-  if(cr||cd||Math.abs(heldB)>0.004)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum)'},...(Math.abs(heldB)>0.004?[{c:'ln',t:'Held for welfare cases at '+fdate(f.from)+' (received earlier, not yet paid out)',v:heldB}]:[]),{c:'ln',t:'Contributions received for welfare cases',v:cr},{c:'ln',t:'Less: paid out (beneficiaries and funeral/support expenses)',v:cd},{c:'tot',t:'Held for welfare cases at '+fdate(f.to),v:heldB+cr-cd});
+  /* Welfare case money is not income. Every case is counted, whatever the date it was launched, received or paid out, up to the end date of the report. */
+  {let wc=[],pc=[],po=[];try{wc=await fetchAll(()=>db.from('welfare_cases').select('id,beneficiary_name,case_date,closed_at').order('id'));pc=await fetchAll(()=>db.from('v_admin_payments').select('amount,case_id,paid_on').eq('kind','special').eq('status','approved').not('case_id','is',null).lte('paid_on',f.to).order('id'));po=await fetchAll(()=>db.from('case_payouts').select('amount,case_id').lte('paid_on',f.to).order('id'))}catch(e){}
+   const by={};wc.forEach(c=>{by[c.id]={c,got:0,out:0}});
+   pc.forEach(x=>{const o=by[x.case_id];if(o&&(!o.c.closed_at||x.paid_on<=String(o.c.closed_at).slice(0,10)))o.got+=N(x.amount)});po.forEach(x=>{const o=by[x.case_id];if(o)o.out+=N(x.amount)});
+   const all=Object.values(by).sort((x,y)=>String(x.c.case_date).localeCompare(String(y.c.case_date))),cr=all.reduce((a,o)=>a+o.got,0),cd=all.reduce((a,o)=>a+o.out,0),open=all.filter(o=>Math.abs(o.got-o.out)>0.004);
+   if(all.length)L.push({c:'gap'},{c:'sec',t:'Schedule 2: Welfare case funds (memorandum, not income)'},{c:'ln',t:'Contributions received for all welfare cases, to '+fdate(f.to),v:cr},{c:'ln',t:'Less: paid out for all welfare cases (beneficiaries and funeral/support expenses)',v:cd},{c:'tot',t:'Held for welfare cases at '+fdate(f.to),v:cr-cd},
+     ...open.map(o=>({c:'ln',t:(o.got>o.out?'Still held: ':'Paid out more than received: ')+o.c.beneficiary_name+' (case of '+fdate(o.c.case_date)+')',v:o.got-o.out})))}
   let sec='';const rows=[];L.forEach(x=>{if(x.c==='sec')sec=x.t;else if(x.v!==undefined)rows.push([x.c==='fin'||x.c==='head'||x.t.startsWith('Surplus')?'Result':sec,x.t,x.v])});
   return{cols:[['Section'],['Item'],['Amount','m']],rows,totals:null,desc:range(f),stmt:{title:'Statement of income and expenditure',period:'For the period '+range(f),L}}}}
 };
