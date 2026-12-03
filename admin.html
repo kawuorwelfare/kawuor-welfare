@@ -420,7 +420,7 @@ function docShell(title,body){const logo=document.querySelector('.logo-img');
   return `<div style="max-width:44rem;margin:0 auto;padding:1rem;font-family:system-ui,sans-serif;font-size:.95rem"><p style="text-align:right;margin:0 0 .6rem"><b>Date printed:</b> ${fdate(today())}</p>${logo?`<img src="${logo.src}" style="height:4rem" alt="">`:''}<h2 style="margin:.4rem 0">The Great Kawuor Welfare Group</h2><h3 style="margin:0 0 1rem">${esc(title)}</h3>${body}<div style="margin-top:2rem;border-top:1px solid #000;padding-top:.4rem">${signHtml()}</div></div>`}
 const TBL=(head,rows,foot)=>`<table style="width:100%;border-collapse:collapse;margin:.6rem 0"><thead><tr>${head.map((h,i)=>`<th style="text-align:${i===head.length-1?'right':'left'};border-bottom:2px solid #000;padding:.25rem .3rem">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td style="padding:.25rem .3rem;border-bottom:1px solid #ccc;${i===r.length-1?'text-align:right;white-space:nowrap':''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map((v,i)=>`<td style="padding:.35rem .3rem;font-weight:700;border-top:2px solid #000;${i===foot.length-1?'text-align:right;white-space:nowrap':''}">${esc(v)}</td>`).join('')}</tr></tfoot>`:''}</table>`;
 /* Eligibility and invoice rules */
-const REG_FROM='2025-01-01',CASE_FROM='2026-01-01',SHORT_LIMIT=3,LONG_MANDATORY=2500,FULL_UPFRONT=9;
+const REG_FROM='2025-01-01',CASE_FROM='2025-01-01',SHORT_LIMIT=3,LONG_MANDATORY=2500,FULL_UPFRONT=9;
 const isoLocal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 function addMonth(iso){const[y,m,d]=iso.split('-').map(Number),last=new Date(y,m+1,0).getDate();return isoLocal(new Date(y,m,Math.min(d,last)))}
 async function eligCheck(id){
@@ -447,11 +447,13 @@ async function eligCheck(id){
   if(dereg&&cur.invoice_printed_on)invoice={printed:cur.invoice_printed_on,until:addMonth(cur.invoice_printed_on)};
   const expired=!!invoice&&isoLocal(new Date())>invoice.until;
   const arrears=mo.filter(r=>r.period<curM()&&r.period>=REG_FROM&&r.period>=sinceM&&(r.status==='unpaid'||r.status==='partial')&&N(r.due_amount)-N(r.paid)>0).map(r=>({period:r.period,bal:N(r.due_amount)-N(r.paid)})).sort((a,b)=>a.period<b.period?-1:1);
+  /* The full reinstatement list counts every unpaid month since joining. */
+  const allArrears=mo.filter(r=>r.period<curM()&&r.period>=sinceM&&(r.status==='unpaid'||r.status==='partial')&&N(r.due_amount)-N(r.paid)>0).map(r=>({period:r.period,bal:N(r.due_amount)-N(r.paid)})).sort((a,b)=>a.period<b.period?-1:1);
   const paidBy={};pm.forEach(p=>{const c=p.case_id||(p.breakdown&&p.breakdown.from_case_id);if(c)paidBy[c]=(paidBy[c]||0)+N(p.amount)});(cr.error?[]:cr.data).forEach(x=>{paidBy[x.case_id]=(paidBy[x.case_id]||0)+N(x.amount)});
   const unmet=cs.filter(c=>c.case_type==='bereavement'&&c.case_date>=CASE_FROM&&c.case_date>=since&&msList.some(x=>String(x.joined_on).slice(0,10)<=c.case_date&&(!x.deregistered_on||String(x.deregistered_on).slice(0,10)>=c.case_date))).map(c=>{const req=need(c),p=paidBy[c.id]||0;return{title:c.title,who:c.beneficiary_name,date:c.case_date,req,paid:p,short:req-p}}).filter(o=>o.short>0);
   const full=mo.filter(r=>N(r.due_amount)>0&&N(r.paid)>=N(r.due_amount)).length;
   const sumA=arrears.reduce((a,x)=>a+x.bal,0),sumU=unmet.reduce((a,x)=>a+x.short,0),fine=arrears.length*fineRate;
-  return{m,cur,dereg,invoice,expired,long:arrears.length>SHORT_LIMIT,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'522533',account:S.pay_account||'7957542',full,
+  return{m,cur,allArrears,dereg,invoice,expired,long:arrears.length>SHORT_LIMIT,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'522533',account:S.pay_account||'7957542',full,
     mo,eligible:!!cur&&!dereg&&!regShort&&!arrears.length&&!unmet.length,completed12:!!cur&&!dereg&&!arrears.length&&full>=12}}
 function memberBlock(r){return `<p><b>Member:</b> ${esc(r.m.full_name)}<br><b>Member No.:</b> ${esc((r.cur&&r.cur.number)||'')}<br><b>ID No.:</b> ${esc(r.m.national_id||'')}</p>`}
 function payBlock(r){return `<p style="margin-top:1rem"><b>How to pay:</b> M-Pesa Paybill number <b>${esc(r.paybill||'522533')}</b>, account number <b>${esc(r.account||'7957542')}</b>.</p>`}
@@ -462,9 +464,9 @@ function eligDoc(r,full){
   const monthRows=r.arrears.map(x=>[`Monthly contribution: ${fmtM(x.period)}`,money(x.bal)]);
   const bill=(title,intro,rows,total,after='')=>docShell(title,`${memberBlock(r)}<p>${intro}</p>${TBL(['Item','Amount (KSh)'],rows,['Total amount due',money(total)])}${after}${payBlock(r)}`);
   if(r.dereg&&full){
-    const fine=r.arrears.length*r.fineRate,upfront=FULL_UPFRONT*r.monthly;
+    const n=r.allArrears.length,owed=r.allArrears.reduce((a,x)=>a+x.bal,0),fine=n*r.fineRate,upfront=FULL_UPFRONT*r.monthly;
     return bill('Reinstatement and support invoice','This membership is deregistered and the member has a bereavement or funeral case for which members are asked to contribute. The following must be paid in full.',
-      [['Mandatory reinstatement amount',money(r.mandatory)],[`Fine for defaulted months: ${r.arrears.length} × ${money(r.fineRate)}`,money(fine)],[`Contributions paid upfront: ${FULL_UPFRONT} months × ${money(r.monthly)}`,money(upfront)],['Fresh registration fee',money(r.rrFee)],...unmetRows],r.mandatory+fine+upfront+r.rrFee+r.sumU)}
+      [['Mandatory reinstatement amount',money(r.mandatory)],[n?`Monthly contribution arrears since joining: ${n} month(s), ${fmtM(r.allArrears[0].period)} to ${fmtM(r.allArrears[n-1].period)}`:'Monthly contribution arrears since joining',money(owed)],[`Fine for defaulted months: ${n} × ${money(r.fineRate)}`,money(fine)],[`Contributions paid upfront: ${FULL_UPFRONT} months × ${money(r.monthly)}`,money(upfront)],['Fresh registration fee',money(r.rrFee)],...unmetRows],r.mandatory+owed+fine+upfront+r.rrFee+r.sumU)}
   if(r.dereg&&r.expired)return bill('Re-registration invoice',`The arrears invoice printed on ${fdate(r.invoice.printed)} was valid until ${fdate(r.invoice.until)}. To rejoin, the member must re-register. Old balances are dropped.`,
     [['Re-registration fee',money(r.rrFee)],[`Contributions paid upfront: ${r.rrMonths} months × ${money(r.monthly)}`,money(r.rrMonths*r.monthly)]],r.rrFee+r.rrMonths*r.monthly);
   if(r.dereg){const printed=r.invoice?r.invoice.printed:isoLocal(new Date()),until=addMonth(printed);
@@ -477,7 +479,7 @@ function yearFull(r,y){return r.mo.filter(x=>String(x.period).slice(0,4)===Strin
 function appreciationDoc(r,y){const n=yearFull(r,y);return `<div style="max-width:42rem;margin:0 auto;padding:2rem;font-family:Georgia,serif;text-align:center;border:6px double #1a7f37">${document.querySelector('.logo-img')?`<img src="${document.querySelector('.logo-img').src}" style="height:4rem" alt="">`:''}<h2>The Great Kawuor Welfare Group</h2><h1>Certificate of Appreciation</h1><p>Presented to</p><h2>${esc(r.m.full_name)}</h2><p>Membership number ${esc(r.cur.number)}${r.m.national_id?' · ID No. '+esc(r.m.national_id):''}</p><p style="font-size:1.1rem;line-height:1.6">Congratulations! In the year <b>${esc(y)}</b> you paid ${n} month${n===1?'':'s'} of contributions in full. Your good record and positive energy are a true example to the whole group. Thank you for standing with us.</p>${signHtml()}</div>`}
 async function eligTab(){
   const opts=members.filter(m=>m.membership_id).map(m=>`<option value="${esc(m.member_id)}"${m.member_id===eligSel?' selected':''}>${esc(m.full_name)} (${esc(m.number||'')})</option>`).join('');
-  $('p-elig').innerHTML=`<div class="card noprint"><h2>Eligibility for welfare assistance</h2><p class="muted">A member is eligible when active, with the registration fee paid, no monthly arrears (from 1 Jan 2025) and no unmet funeral targets (cases from 1 Jan 2026). Choose a member and run the test.</p>
+  $('p-elig').innerHTML=`<div class="card noprint"><h2>Eligibility for welfare assistance</h2><p class="muted">A member is eligible when active, with the registration fee paid, no monthly arrears (from 1 Jan 2025) and no unmet funeral targets (cases from 1 Jan 2025). Choose a member and run the test.</p>
    <form id="f-elig" class="grid2"><div><label for="el-m">Member</label><select id="el-m"><option value="">Choose a member</option>${opts}</select></div><div style="align-self:end"><button type="submit">Run eligibility test</button></div></form></div><div id="el-out"></div>`;
   $('f-elig').onsubmit=e=>{e.preventDefault();run(async()=>{
     eligSel=$('el-m').value;if(!eligSel)throw new Error('Choose a member first.');
@@ -1048,9 +1050,9 @@ function riInit(rates,months){
   function total(){const t=['ri-c1','ri-c2','ri-c3','ri-c4','ri-c5','ri-c6'].reduce((a,i)=>a+val(i),0),pm=$('ri-md').value==='Cash'?null:parseMsg($('ri-p').value);
     $('ri-t').innerHTML=`<b>Total: ${money(t)}</b>${pm&&pm.amount?` · the message shows ${money(pm.amount)} ${pm.amount===t?'✓':'✗ it must equal the total'}`:''}`;return t}
   function auto(){const d=d0(),m=members.find(x=>x.member_id===$('ri-m').value);
-    set('ri-c1',rateOn('reinstatement_mandatory',d));set('ri-c2',0);set('ri-fm',Number(m&&m.arrears_months||0));
+    set('ri-c1',rateOn('reinstatement_mandatory',d));set('ri-c2',Number(m&&m.outstanding||0));set('ri-fm',Number(m&&m.arrears_months||0));
     set('ri-c3',val('ri-fm')*rateOn('reinstatement_fine',d));set('ri-nm',FULL_UPFRONT);set('ri-c4',val('ri-nm')*rateOn('monthly',d));set('ri-c5',0);set('ri-c6',rateOn('reregistration_fee',d));total();
-    const id=$('ri-m').value;if(id)eligCheck(id).then(r=>{if($('ri-m').value!==id)return;set('ri-fm',r.arrears.length);set('ri-c3',val('ri-fm')*rateOn('reinstatement_fine',d0()));set('ri-c5',r.sumU);total()}).catch(e=>say('Funeral arrears could not be filled in: '+e.message,true))}
+    const id=$('ri-m').value;if(id)eligCheck(id).then(r=>{if($('ri-m').value!==id)return;set('ri-c2',r.allArrears.reduce((a,x)=>a+x.bal,0));set('ri-fm',r.allArrears.length);set('ri-c3',val('ri-fm')*rateOn('reinstatement_fine',d0()));set('ri-c5',r.sumU);total()}).catch(e=>say('Funeral arrears could not be filled in: '+e.message,true))}
   function msgUi(){const cash=$('ri-md').value==='Cash',no=$('ri-nomsg').checked,pm=cash||no?null:parseMsg($('ri-p').value),ok=!!(pm&&pm.code&&pm.amount),has=!!$('ri-p').value.trim();
     $('ri-mw').hidden=cash||no;
     $('ri-cw').hidden=cash||(!no&&(ok||!has));
