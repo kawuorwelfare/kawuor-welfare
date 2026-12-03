@@ -534,6 +534,46 @@ async function eligCheck(id){
   const sumA=arrears.reduce((a,x)=>a+x.bal,0),sumU=unmet.reduce((a,x)=>a+x.short,0),fine=arrears.length*fineRate;
   return{m,cur,allArrears,dereg,invoice,expired,long:arrears.length>SHORT_LIMIT,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'522533',account:S.pay_account||'7957542',full,
     mo,eligible:!!cur&&!dereg&&!regShort&&!arrears.length&&!unmet.length,completed12:!!cur&&!dereg&&!arrears.length&&full>=12}}
+/* Eligibility schedule for ALL members: where each member falls in the arrears rules, and what is receivable, by income account.
+   Registration and monthly arrears count from REG_FROM; welfare case (funeral) targets count for cases from the chosen date onward, with no end date. */
+const ACC_NAMES=[['A','Subscriptions in arrears recovered (monthly contributions)'],['U','Bereavement levies in arrears (funeral contributions)'],['F','Penalties on defaulted contributions (fines)'],['M','Mandatory reinstatement levy'],['UP','Subscriptions received in advance (upfront months)'],['RG','Registration fees']];
+async function eligAllRows(caseFrom){
+  const N=x=>Number(x||0),from=caseFrom<CASE_FROM?CASE_FROM:caseFrom;
+  const[ms,mo,pm,cs,wk,rt,cr,gi,st]=await Promise.all([
+    fetchAll(()=>db.from('memberships').select('id,member_id,number,joined_on,deregistered_on,status,category').order('id')),
+    fetchAll(()=>db.from('v_report_months').select('member_id,period,due_amount,paid,status').order('member_id').order('period').order('membership_id')),
+    fetchAll(()=>db.from('v_admin_payments').select('member_id,kind,case_id,amount,breakdown').eq('status','approved').order('id')),
+    fetchAll(()=>db.from('v_case_progress').select('id,title,beneficiary_name,case_date,case_type').order('case_date').order('id')),
+    db.from('welfare_cases').select('id,beneficiary_kind'),
+    db.from('contribution_rates').select('rate_type,amount,effective_from'),
+    db.from('case_credits').select('member_id,case_id,amount,payments!inner(status)').eq('payments.status','approved'),
+    db.from('case_items').select('member_id,case_id'),
+    db.from('org_settings').select('key,value').in('key',['reregistration_fee'])]);
+  const R=rt.error?[]:rt.data,rateOn=(t,d)=>{const r=R.filter(x=>x.rate_type===t&&x.effective_from<=d).sort((a,b)=>a.effective_from<b.effective_from?1:-1)[0];return r?Number(r.amount):0},S=Object.fromEntries((st.data||[]).map(x=>[x.key,x.value])),t0=today();
+  const kind=Object.fromEntries((wk.error?[]:wk.data).map(r=>[r.id,r.beneficiary_kind]));
+  const need=c=>{const k=kind[c.id]==='child'?'bereavement_child':kind[c.id]==='in_law'?'bereavement_in_law':'bereavement_parent_or_elder',v=rateOn(k,c.case_date);return v||(kind[c.id]==='in_law'?500:kind[c.id]==='child'&&c.case_date>='2026-07-01'?1000:1500)};
+  const fineRate=rateOn('reinstatement_fine',t0)||50,mandatory=rateOn('reinstatement_mandatory',t0)||5000,rrFee=rateOn('reregistration_fee',t0)||N(S.reregistration_fee)||500,monthly=rateOn('monthly',t0)||200;
+  const by=(arr,k)=>{const o={};(arr||[]).forEach(x=>{(o[x[k]]=o[x[k]]||[]).push(x)});return o};
+  const msBy=by(ms,'member_id'),moBy=by(mo,'member_id'),pmBy=by(pm,'member_id'),crBy=by(cr.error?[]:cr.data,'member_id'),giBy=by(gi.error?[]:gi.data,'member_id');
+  const out=[];
+  for(const m of members){
+    const msList=(msBy[m.member_id]||[]).slice().sort((a,b)=>String(a.joined_on)<String(b.joined_on)?-1:1);if(!msList.length)continue;
+    const cur=msList.find(x=>x.status==='active')||msList[msList.length-1],dereg=cur.status==='deregistered',mM=moBy[m.member_id]||[],pP=pmBy[m.member_id]||[];
+    const since=cur.category==='re_registered'?String(cur.joined_on).slice(0,10):'',sinceM=since?since.slice(0,7)+'-01':'';
+    const regDue=cur.category!=='re_registered'&&String(cur.joined_on).slice(0,10)>=REG_FROM?rateOn('registration',cur.joined_on):0,regPaid=pP.filter(p=>p.kind==='registration').reduce((a,p)=>a+N(p.amount),0),regShort=Math.max(regDue-regPaid,0);
+    const owing=r=>r.period<curM()&&(r.status==='unpaid'||r.status==='partial')&&N(r.due_amount)-N(r.paid)>0,bal=r=>N(r.due_amount)-N(r.paid);
+    const arrears=mM.filter(r=>owing(r)&&r.period>=REG_FROM&&r.period>=sinceM).map(bal),allArrears=mM.filter(r=>owing(r)&&r.period>=sinceM).map(bal);
+    const paidBy={};pP.forEach(p=>{const c=p.case_id||(p.breakdown&&p.breakdown.from_case_id);if(c)paidBy[c]=(paidBy[c]||0)+N(p.amount)});(crBy[m.member_id]||[]).forEach(x=>{paidBy[x.case_id]=(paidBy[x.case_id]||0)+N(x.amount)});
+    const gave=new Set((giBy[m.member_id]||[]).map(x=>String(x.case_id)));
+    const unmetSum=cs.filter(c=>c.case_type==='bereavement'&&c.case_date>=from&&c.case_date>=since&&!gave.has(String(c.id))&&msList.some(x=>String(x.joined_on).slice(0,10)<=c.case_date&&(!x.deregistered_on||String(x.deregistered_on).slice(0,10)>=c.case_date))).reduce((a,c)=>a+Math.max(need(c)-(paidBy[c.id]||0),0),0);
+    const n=arrears.length,nAll=allArrears.length,sumA=arrears.reduce((a,x)=>a+x,0),sumAll=allArrears.reduce((a,x)=>a+x,0);
+    const o={name:m.full_name,no:cur.number||'',status:dereg?'Deregistered':'Active',n:dereg||nAll>=FULL_FROM?nAll:n,A:0,U:0,F:0,M:0,UP:0,RG:0,band:0,pos:'Eligible'};
+    if(!dereg&&!regShort&&!n&&!unmetSum){out.push(o);continue}
+    if(dereg||nAll>=FULL_FROM){Object.assign(o,{band:3,pos:'7 or more months behind: full list',A:sumAll,U:unmetSum,F:nAll*fineRate,M:mandatory,UP:FULL_UPFRONT*monthly,RG:rrFee})}
+    else if(n>SHORT_LIMIT){Object.assign(o,{band:2,pos:'4 to 6 months behind',A:sumA,U:unmetSum,F:n*fineRate,M:LONG_MANDATORY,RG:regShort})}
+    else{Object.assign(o,{band:1,pos:n?'Up to 3 months behind':'Funeral targets unmet only',A:sumA,U:unmetSum,F:n*fineRate,RG:regShort})}
+    out.push(o)}
+  return out}
 function memberBlock(r){return `<p><b>Member:</b> ${esc(r.m.full_name)}<br><b>Member No.:</b> ${esc((r.cur&&r.cur.number)||'')}<br><b>ID No.:</b> ${esc(r.m.national_id||'')}</p>`}
 function payBlock(r){return `<p style="margin-top:1rem"><b>How to pay:</b> M-Pesa Paybill number <b>${esc(r.paybill||'522533')}</b>, account number <b>${esc(r.account||'7957542')}</b>.</p>`}
 function eligDoc(r,full){
@@ -553,7 +593,8 @@ function eligDoc(r,full){
     return bill('Invoice: deregistered member',`This membership is deregistered. Please pay the monthly arrears below by <b>${fdate(until)}</b>.`,[...monthRows],r.sumA,
       `<p><b>Valid until ${fdate(until)}</b> (first printed ${fdate(printed)}). After that date the member must re-register.</p>`)}
   const rows=[...regRow,...monthRows,...unmetRows];let total=r.regShort+r.sumA+r.sumU;
-  if(r.long){rows.push(['Mandatory fee',money(LONG_MANDATORY)],[`Fine for defaulted months: ${r.arrears.length} × ${money(r.fineRate)}`,money(r.fine)]);total+=LONG_MANDATORY+r.fine}
+  if(r.long){rows.push(['Mandatory fee',money(LONG_MANDATORY)]);total+=LONG_MANDATORY}
+  if(r.arrears.length){rows.push([`Fine for defaulted months: ${r.arrears.length} × ${money(r.fineRate)}`,money(r.fine)]);total+=r.fine}
   return bill('Invoice: arrears due','The member is not yet eligible for assistance. To clear the account, please pay the following.',rows,total)}
 /* Note asking a member to pay overdue monthly contributions only. */
 function noteDoc(r){
@@ -805,6 +846,17 @@ const REP={
   const cs=await fetchAll(()=>db.from('v_case_progress').select('id,title,beneficiary_name').order('id'));
   const rows=(await itemRows()).filter(i=>(!f.from||i.given_on>=f.from)&&(!f.to||i.given_on<=f.to)&&(!f.member||i.member_id===f.member)).map(i=>{const c=cs.find(x=>x.id===i.case_id)||{};return[i.given_on,i.giver_name,i.member_id?'Member':'Non-member',c.beneficiary_name||'',i.item,i.quantity,i.est_value==null?'':i.est_value]});
   return{cols:[['Date','d'],['Given by'],['Type'],['Case (beneficiary)'],['Item'],['Qty'],['Est. value','m']],rows,totals:['Total estimated value (not cash)',null,null,null,null,null,rows.reduce((a,r)=>a+Number(r[6]||0),0)],desc:range(f)}}},
+ eligall:{t:'Eligibility and arrears schedule (all members, receivable by income account)',u:'From date = welfare cases from this date onward (no end date). Monthly arrears count from 1 Jan 2025.',run:async f=>{
+  const rows0=await eligAllRows(f.from||CASE_FROM),ord=['Eligible'];
+  rows0.sort((a,b)=>(b.band-a.band)||String(a.name).localeCompare(String(b.name)));
+  const T=k=>rows0.reduce((a,o)=>a+o[k],0),tot=o=>o.A+o.U+o.F+o.M+o.UP+o.RG;
+  const rows=rows0.map(o=>[o.name,o.no,o.status,o.pos,o.n,o.A,o.U,o.F,o.M,o.UP,o.RG,tot(o)]);
+  const cnt=b=>rows0.filter(o=>o.band===b).length;
+  rows.push(['§Summary: where the members stand','','','','','','','','','','','']);
+  [['Eligible, nothing due',0],['Up to 3 months behind (or funeral targets unmet only)',1],['4 to 6 months behind',2],['7 or more months behind: full list',3]].forEach(([l,b])=>rows.push([l,'','',cnt(b)+' member'+(cnt(b)===1?'':'s'),'','','','','','','','']));
+  rows.push(['§Summary: receivable by income account','','','','','','','','','','','']);
+  ACC_NAMES.forEach(([k,l])=>rows.push([l,'','','','','','','','','','',T(k)]));
+  return{cols:[['Member'],['No.'],['Status'],['Position'],['Months behind','k'],['Monthly arrears','m'],['Funeral arrears','m'],['Fines','m'],['Mandatory levy','m'],['Upfront months','m'],['Registration','m'],['Total payable','m']],rows,totals:['Total receivable','','','','',T('A'),T('U'),T('F'),T('M'),T('UP'),T('RG'),rows0.reduce((a,o)=>a+tot(o),0)],desc:'Welfare case targets for cases dated '+fdate(f.from||CASE_FROM)+' onward, no end date · monthly arrears from 1 Jan 2025 · amounts are what each member would pay if bereaved or with a welfare case'}}},
  fulllist:{t:'Full-list payments: what each part of the money is for',u:'From and to dates, member (optional)',run:async f=>{
   const n=x=>Number(x)||0;
   const rows=(await fetchAll(payQ(f,'reinstatement'))).filter(r=>r.breakdown&&String(r.breakdown.applied)==='true').map(r=>{const b=r.breakdown,toCase=n(b.funeral_to_case),fun=n(b.funeral)-toCase,tot=n(b.mandatory)+n(b.fine)+n(b.arrears)+n(b.nine)+n(b.fresh)+n(b.funeral);
