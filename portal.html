@@ -282,7 +282,7 @@ async function payments(){
   $('p-payments').innerHTML=`${howCard}<div class="card"><h2>Submit a payment</h2>
    <p class="muted">Pay first, then enter the details here. An administrator will check and approve it.</p>
    <form id="f-pay"><label for="k">Payment for</label><select id="k">${kopts}</select>
-   <p id="ri-note" class="muted" hidden>This applies if your membership was deregistered and you are bereaved or have a funeral case for which members are asked to contribute. You must pay: the mandatory KSh ${riFee.toLocaleString('en-KE')}; all monthly contribution arrears since joining; a fine of KSh ${riFine.toLocaleString('en-KE')} for each defaulted month; 9 months' contributions upfront; all funeral contribution arrears; and then do the fresh registration. Enter the total you paid and paste the message. The administrator will check it against this list.</p>
+   <p id="ri-note" class="muted" hidden>This applies if your membership was deregistered and you are bereaved or have a funeral case for which members are asked to contribute. You must pay: the mandatory KSh ${riFee.toLocaleString('en-KE')}; a fine of KSh ${riFine.toLocaleString('en-KE')} for each defaulted month; 9 months' contributions upfront; all funeral contribution arrears; and then do the fresh registration. Enter the total you paid and paste the message. The administrator will check it against this list.</p>
    <p id="re-note" class="muted" hidden>Re-registration is for members whose membership has ended. The amount is fixed at KSh ${reNeed.toLocaleString('en-KE')}: the KSh ${reFee.toLocaleString('en-KE')} fee plus ${reMo} months paid in advance. It cannot be more or less.</p>
    <div id="fn-w" hidden><label for="fn">Which meeting (date or name, optional)</label><input id="fn" placeholder="e.g. General meeting, 15 Nov 2026"></div><div id="cs" hidden><label for="cid">Welfare case</label><select id="cid"><option value="">General contribution</option>${(c.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})${x.status==='open'?'':' [closed]'}</option>`).join('')}</select></div>
    <div id="yr-w"><label for="yr2">Contribution year (any year)</label><input id="yr2" type="number" min="2000" max="2100" step="1" value="${new Date().getFullYear()}"></div>
@@ -319,8 +319,8 @@ async function cases(){
   const{data,error}=await db.from('v_case_progress').select('*').order('status').order('case_date',{ascending:false});
   $('p-cases').innerHTML=error?'<div class="card">Could not load cases.</div>':(data||[]).map(x=>`<div class="card"><h2>${esc(x.title)}</h2>
    <p><b>${esc(x.beneficiary_name)}</b> · ${fdate(x.case_date)} · ${x.status==='open'?'Open':'Closed'}</p><p>${esc(x.details)}</p>
-   ${x.target_amount&&x.case_date>='2025-01-01'?`<div class="bar" role="img" aria-label="${x.percent}% collected"><i style="width:${x.percent}%"></i></div><p>Collected ${money(x.collected)} of ${money(x.target_amount)} · Remaining ${money(x.remaining)}</p>`:`<p>Collected ${money(x.collected)}</p>`}
-   <p><button type="button" class="ghost" data-cl="${esc(x.id)}">Show who contributed</button> <button type="button" class="ghost" data-cu="${esc(x.id)}" data-co="${Number(x.collected)||0}">Show how the money was used</button> <button type="button" class="ghost" data-ci="${esc(x.id)}">Show items given</button></p><div id="ci-${esc(x.id)}"></div><div id="cl-${esc(x.id)}"></div><div id="cu-${esc(x.id)}"></div></div>`).join('')||'<div class="card muted">No welfare cases at the moment.</div>';
+   ${x.target_amount?`<div class="bar" role="img" aria-label="${x.percent}% collected"><i style="width:${x.percent}%"></i></div><p>Collected ${money(x.collected)} of ${money(x.target_amount)} · Remaining ${money(x.remaining)}</p>`:`<p>Collected ${money(x.collected)}</p>`}
+   <p><button type="button" class="ghost" data-cl="${esc(x.id)}">Show who contributed</button> <button type="button" class="ghost" data-cu="${esc(x.id)}" data-co="${Number(x.collected)||0}">Show how the money was used</button></p><div id="cl-${esc(x.id)}"></div><div id="cu-${esc(x.id)}"></div></div>`).join('')||'<div class="card muted">No welfare cases at the moment.</div>';
   document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>run(async()=>{
     const id=b.dataset.cl,box=$('cl-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show who contributed';return}
     const r=await db.rpc('case_contribution_list',{p_case_id:id});
@@ -329,11 +329,6 @@ async function cases(){
     const table=`<table><thead><tr><th>No.</th><th>Name</th><th>Amount contributed</th></tr></thead><tbody>${rows.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.contributor)}</td><td style="text-align:right">${money(o.total)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No contributions have been recorded yet.</td></tr>'}</tbody><tfoot><tr><td></td><td><b>Total (${rows.length} contributor${rows.length===1?'':'s'})</b></td><td style="text-align:right"><b>${money(tot)}</b></td></tr></tfoot></table>`;
     box.innerHTML=`<div class="scroll" style="margin-top:.6rem">${table}</div>`;
     b.textContent='Hide the list'}));
-  document.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>run(async()=>{
-    const id=b.dataset.ci,box=$('ci-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show items given';return}
-    const r=await db.rpc('case_item_list',{p_case_id:id});if(r.error)throw r.error;
-    box.innerHTML=`<div class="scroll" style="margin-top:.6rem"><table><thead><tr><th>Date</th><th>Given by</th><th>Item</th><th>Qty</th><th>Estimated value</th></tr></thead><tbody>${(r.data||[]).map(i=>`<tr><td>${fdate(i.given_on)}</td><td>${esc(i.giver_name)}</td><td>${esc(i.item)}</td><td>${Number(i.quantity)}</td><td>${i.est_value==null?'':money(i.est_value)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">No items have been recorded.</td></tr>'}</tbody></table></div>`;
-    b.textContent='Hide items'}));
   const UK={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense',other:'Other use'};
   document.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>run(async()=>{
     const id=b.dataset.cu,box=$('cu-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show how the money was used';return}
