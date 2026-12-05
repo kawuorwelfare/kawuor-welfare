@@ -100,7 +100,6 @@ button:hover,a.btn:hover{filter:brightness(1.12)}
     <button role="tab" data-tab="cases" aria-selected="false">Welfare cases</button>
     <button role="tab" data-tab="docs" aria-selected="false">Documents</button>
     <button role="tab" data-tab="officials" aria-selected="false">Officials</button>
-    <button role="tab" data-tab="help" aria-selected="false">Help and rules</button>
     <button role="tab" data-tab="account" aria-selected="false">Account</button>
   </div>
   <div id="p-overview"></div>
@@ -547,6 +546,17 @@ async function anaTab(){
   <div class="card"><h2>Welfare cases in this period</h2>${d.cases.length?`<div class="scroll"><table><thead><tr><th>Case</th><th>Status</th><th class="n">Collected</th><th class="n">Paid out</th></tr></thead><tbody>${d.cases.map(c=>`<tr><td style="white-space:normal">${esc(c.title)} (${esc(c.beneficiary)})</td><td>${esc(c.status)}</td><td class="n">${money(c.collected)}</td><td class="n">${money(c.disbursed)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No welfare case started in this period.</p>'}</div>`;
   $('f-an').onsubmit=e=>{e.preventDefault();anaB=false;anaTab()};
   }catch(e){say(e.message||'Could not load.',true);box.innerHTML=''}finally{anaB=false}}
+</script>
+<!-- Kawuor Welfare Assistant (Botpress chat bubble) -->
+<link rel="stylesheet" href="https://vdk-viber-runtime-prod.bot.botpress.host/edge/webchat.css" />
+<script src="https://vdk-viber-runtime-prod.bot.botpress.host/edge/webchat.js"></script>
+<script>
+  fetch("https://vdk-viber-runtime-prod.bot.botpress.host/edge/bots/503702a7-5615-4c36-b548-43ed37bd0673/config")
+    .then((res) => res.json())
+    .then(({ webchat }) =>
+      VdkEdgeWebchat.mount({ ...webchat, mode: "bubble", baseUrl: "https://vdk-viber-runtime-prod.bot.botpress.host", botId: "503702a7-5615-4c36-b548-43ed37bd0673" })
+    )
+    .catch(() => {});
 </script>
 </body>
 </html>

@@ -165,5 +165,16 @@ footer{padding:2rem 0 3rem;border-top:1px solid var(--line);color:var(--muted);f
 </div></main>
 
 <footer><div class="wrap">© The Great Kawuor Welfare Group. In unison we champion.</div></footer>
+<!-- Kawuor Welfare Assistant (Botpress chat bubble) -->
+<link rel="stylesheet" href="https://vdk-viber-runtime-prod.bot.botpress.host/edge/webchat.css" />
+<script src="https://vdk-viber-runtime-prod.bot.botpress.host/edge/webchat.js"></script>
+<script>
+  fetch("https://vdk-viber-runtime-prod.bot.botpress.host/edge/bots/503702a7-5615-4c36-b548-43ed37bd0673/config")
+    .then((res) => res.json())
+    .then(({ webchat }) =>
+      VdkEdgeWebchat.mount({ ...webchat, mode: "bubble", baseUrl: "https://vdk-viber-runtime-prod.bot.botpress.host", botId: "503702a7-5615-4c36-b548-43ed37bd0673" })
+    )
+    .catch(() => {});
+</script>
 </body>
 </html>
