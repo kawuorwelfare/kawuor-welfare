@@ -81,7 +81,7 @@ tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
     <button role="tab" data-tab="oi" aria-selected="false">Other income</button>
     <button role="tab" data-tab="ann" aria-selected="false">Announcements</button>
     <button role="tab" data-tab="of" aria-selected="false">Officials</button>
-    <button role="tab" data-tab="clk" aria-selected="false">Clerk</button>
+    <button role="tab" data-tab="clk" aria-selected="false">Treasurer</button>
     <button role="tab" data-tab="hlp" aria-selected="false">Support</button>
     <button role="tab" data-tab="rep" aria-selected="false">Reports</button>
     <button role="tab" data-tab="set" aria-selected="false">Settings</button>
@@ -125,7 +125,7 @@ async function collapseFull(rows){
   }
   return out}
 async function rvGroup(b){const r=prompt('Reason for deleting this payment (it will stop counting and stay in the history):');if(!r)return false;for(const i of b.dataset.rvg.split(','))await rpc('reverse_payment',{p_id:i,p_reason:r});say('Payment deleted. It no longer counts and stays in the history.');return true}
-const kindLabel=p=>incType(p)==='meeting_fine'?'Fine for missing a meeting':incType(p)==='funeral_arrears'?'Funeral contribution arrears':(KIND[p.kind]||p.kind);
+const kindLabel=p=>incType(p)==='default_security_fee'?'Default security fee':incType(p)==='meeting_fine'?'Fine for missing a meeting':incType(p)==='funeral_arrears'?'Funeral contribution arrears':(KIND[p.kind]||p.kind);
 const KIND={monthly:'Monthly',registration:'Registration',special:'Special',reregistration:'Re-registration',reinstatement:'Reinstatement & support'};
 /* Sign in afresh if the browser was closed for more than 3 minutes. */
 const _SK='kawuor-admin-session',_TK='kawuor-last-seen-admin',_LIM=180000,_stale=()=>{try{const t=+localStorage.getItem(_TK);return t>0&&Date.now()-t>_LIM}catch(e){return false}},_touch=()=>{try{localStorage.setItem(_TK,Date.now())}catch(e){}};
@@ -200,7 +200,7 @@ function drawMembers(){
     if(b.dataset.re){
       const[st,rt]=await Promise.all([db.from('org_settings').select('key,value').in('key',['reregistration_fee','reregistration_upfront_months']),db.from('contribution_rates').select('amount').eq('rate_type','monthly').lte('effective_from',d).order('effective_from',{ascending:false}).limit(1)]);
       const o=Object.fromEntries((st.data||[]).map(x=>[x.key,+x.value])),need=(o.reregistration_fee||0)+(o.reregistration_upfront_months||0)*Number(rt.data?.[0]?.amount||0);
-      const dlg=await payDialog('Re-register '+b.dataset.n,`Fee ${money(o.reregistration_fee)} plus ${o.reregistration_upfront_months} months paid upfront: exactly ${money(need)}.`,need);if(!dlg)return;
+      const dlg=await payDialog('Re-register '+b.dataset.n,`Fee ${money(o.reregistration_fee)} plus ${o.reregistration_upfront_months} months paid upfront: exactly ${money(need)}.${today()>=NEW_DEFAULT_FROM?' Of the upfront months, the first '+SEC_KEPT_MONTHS+' are monthly contributions and the rest is the default security fee.':''}`,need);if(!dlg)return;
       if(dlg.amount!==need)throw new Error(`Re-registration must be exactly ${money(need)}.`);
       await rpc('record_payment',{p_member_id:b.dataset.reg,p_kind:'reregistration',p_amount:need,p_paid_on:d,p_method:dlg.method,p_reference:dlg.reference,p_message_text:dlg.message});
       const nn=await db.from('memberships').select('number').eq('member_id',b.dataset.reg).order('created_at',{ascending:false}).limit(1);const rr={number:(nn.data&&nn.data[0]&&nn.data[0].number)||'a new KARE number'};
@@ -339,7 +339,7 @@ async function itemsUI(cases){
   let all;try{all=await itemRows()}catch(e){box.innerHTML=`<div class="card"><h2>Items given</h2><p class="muted">${esc(e.message)}</p></div>`;return}
   const c=cases.find(x=>x.id===poCase),mine=all.filter(i=>i.case_id===poCase);
   const pend=await db.rpc('admin_clerk_items'),pl=pend.error?[]:(pend.data||[]);
-  box.innerHTML=(pl.length?`<div class="card"><h2>Items recorded by the clerk, waiting for approval</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Case</th><th>Given by</th><th>Item</th><th></th></tr></thead><tbody>${pl.map(i=>`<tr><td>${fdate(i.given_on)}</td><td style="white-space:normal">${esc(i.beneficiary_name)}</td><td>${esc(i.giver_name)}</td><td style="white-space:normal">${esc(i.item)}</td><td><button type="button" class="sm" data-cia="${i.id}">Approve</button> <button type="button" class="sm danger" data-cir="${i.id}">Reject</button></td></tr>`).join('')}</tbody></table></div></div>`:'')+`<div class="card"><h2>Items given: ${esc(c.title)} (${esc(c.beneficiary_name)})</h2><p class="muted">For things given instead of or besides money. A member who gives any item has met their target for this case. Items are not counted as cash. Choose the case in the box above.</p>
+  box.innerHTML=(pl.length?`<div class="card"><h2>Items recorded by the treasurer, waiting for approval</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Case</th><th>Given by</th><th>Item</th><th></th></tr></thead><tbody>${pl.map(i=>`<tr><td>${fdate(i.given_on)}</td><td style="white-space:normal">${esc(i.beneficiary_name)}</td><td>${esc(i.giver_name)}</td><td style="white-space:normal">${esc(i.item)}</td><td><button type="button" class="sm" data-cia="${i.id}">Approve</button> <button type="button" class="sm danger" data-cir="${i.id}">Reject</button></td></tr>`).join('')}</tbody></table></div></div>`:'')+`<div class="card"><h2>Items given: ${esc(c.title)} (${esc(c.beneficiary_name)})</h2><p class="muted">For things given instead of or besides money. A member who gives any item has met their target for this case. Items are not counted as cash. Choose the case in the box above.</p>
    <form id="f-it"><div class="grid2"><div><label for="it-m">Given by</label><select id="it-m"><option value="">Non-member (type the name)</option>${members.map(m=>`<option value="${esc(m.member_id)}">${esc(m.full_name)}</option>`).join('')}</select></div>
    <div id="it-nw"><label for="it-n">Non-member's name</label><input id="it-n"></div><div><label for="it-d">Date given</label><input id="it-d" type="date" value="${today()}" required></div>
    <div><label for="it-r">Received by</label><input id="it-r"></div></div>
@@ -496,7 +496,7 @@ function docShell(title,body){const logo=document.querySelector('.logo-img');
   return `<div style="max-width:44rem;margin:0 auto;padding:1rem;font-family:system-ui,sans-serif;font-size:.95rem"><p style="text-align:right;margin:0 0 .6rem"><b>Date printed:</b> ${fdate(today())}</p>${logo?`<img src="${logo.src}" style="height:4rem" alt="">`:''}<h2 style="margin:.4rem 0">The Great Kawuor Welfare Group</h2><h3 style="margin:0 0 1rem">${esc(title)}</h3>${body}<div style="margin-top:2rem;border-top:1px solid #000;padding-top:.4rem">${signHtml()}</div></div>`}
 const TBL=(head,rows,foot)=>`<table style="width:100%;border-collapse:collapse;margin:.6rem 0"><thead><tr>${head.map((h,i)=>`<th style="text-align:${i===head.length-1?'right':'left'};border-bottom:2px solid #000;padding:.25rem .3rem">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td style="padding:.25rem .3rem;border-bottom:1px solid #ccc;${i===r.length-1?'text-align:right;white-space:nowrap':''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map((v,i)=>`<td style="padding:.35rem .3rem;font-weight:700;border-top:2px solid #000;${i===foot.length-1?'text-align:right;white-space:nowrap':''}">${esc(v)}</td>`).join('')}</tr></tfoot>`:''}</table>`;
 /* Eligibility and invoice rules */
-const REG_FROM='2025-01-01',CASE_FROM='2025-01-01',SHORT_LIMIT=3,FULL_FROM=7,LONG_MANDATORY=2500,FULL_UPFRONT=9;
+const REG_FROM='2025-01-01',CASE_FROM='2025-01-01',SHORT_LIMIT=3,FULL_FROM=7,LONG_MANDATORY=2500,FULL_UPFRONT=9,NEW_DEFAULT_FROM='2026-07-01',SEC_KEPT_MONTHS=2;
 const isoLocal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 function addMonth(iso){const[y,m,d]=iso.split('-').map(Number),last=new Date(y,m+1,0).getDate();return isoLocal(new Date(y,m,Math.min(d,last)))}
 async function eligCheck(id){
@@ -532,7 +532,8 @@ async function eligCheck(id){
   const gave=await db.from('case_items').select('case_id').eq('member_id',id);if(gave.error)throw new Error('Run C-case-items.sql in Supabase first. ('+gave.error.message+')');
   const gaveSet=new Set((gave.data||[]).map(x=>String(x.case_id)));for(let i=unmet.length-1;i>=0;i--)if(gaveSet.has(String(unmet[i].id)))unmet.splice(i,1);
   const sumA=arrears.reduce((a,x)=>a+x.bal,0),sumU=unmet.reduce((a,x)=>a+x.short,0),fine=arrears.length*fineRate;
-  return{m,cur,allArrears,dereg,invoice,expired,long:arrears.length>SHORT_LIMIT,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'522533',account:S.pay_account||'7957542',full,
+  const newDefault=dereg&&String(cur.deregistered_on||'').slice(0,10)>=NEW_DEFAULT_FROM;
+  return{m,cur,newDefault,allArrears,dereg,invoice,expired,long:arrears.length>SHORT_LIMIT,regShort,arrears,unmet,sumA,sumU,fine,fineRate,mandatory,rrFee,rrMonths,monthly,paybill:S.pay_paybill||'522533',account:S.pay_account||'7957542',full,
     mo,eligible:!!cur&&!dereg&&!regShort&&!arrears.length&&!unmet.length,completed12:!!cur&&!dereg&&!arrears.length&&full>=12}}
 /* Eligibility schedule for ALL members: where each member falls in the arrears rules, and what is receivable, by income account.
    Registration and monthly arrears count from REG_FROM; welfare case (funeral) targets count for cases from the chosen date onward, with no end date. */
@@ -588,9 +589,11 @@ function eligDoc(r,full){
     return bill('Reinstatement and support invoice',(r.dereg?'This membership is deregistered':`The member is ${n} months behind on monthly contributions`)+' and the member has a bereavement or funeral case for which members are asked to contribute. The following must be paid in full.',
       [['Mandatory reinstatement amount',money(r.mandatory)],[n?`Monthly contribution arrears since joining: ${n} month(s), ${fmtM(r.allArrears[0].period)} to ${fmtM(r.allArrears[n-1].period)}`:'Monthly contribution arrears since joining',money(owed)],[`Fine for defaulted months: ${n} × ${money(r.fineRate)}`,money(fine)],[`Contributions paid upfront: ${FULL_UPFRONT} months × ${money(r.monthly)}`,money(upfront)],['Fresh registration fee',money(r.rrFee)],...unmetRows],r.mandatory+owed+fine+upfront+r.rrFee+r.sumU)}
   if(r.dereg&&r.expired)return bill('Re-registration invoice',`The arrears invoice printed on ${fdate(r.invoice.printed)} was valid until ${fdate(r.invoice.until)}. To rejoin, the member must re-register. Old balances are dropped.`,
-    [['Re-registration fee',money(r.rrFee)],[`Contributions paid upfront: ${r.rrMonths} months × ${money(r.monthly)}`,money(r.rrMonths*r.monthly)]],r.rrFee+r.rrMonths*r.monthly);
+    today()>=NEW_DEFAULT_FROM
+      ?[['Re-registration fee',money(r.rrFee)],[`Default security fee (${r.rrMonths} months upfront: ${r.rrMonths-SEC_KEPT_MONTHS} months kept as security)`,money((r.rrMonths-SEC_KEPT_MONTHS)*r.monthly)],[`Monthly contributions for the first ${SEC_KEPT_MONTHS} months: ${SEC_KEPT_MONTHS} × ${money(r.monthly)}`,money(SEC_KEPT_MONTHS*r.monthly)]]
+      :[['Re-registration fee',money(r.rrFee)],[`Contributions paid upfront: ${r.rrMonths} months × ${money(r.monthly)}`,money(r.rrMonths*r.monthly)]],r.rrFee+r.rrMonths*r.monthly);
   if(r.dereg){const printed=r.invoice?r.invoice.printed:isoLocal(new Date()),until=addMonth(printed);
-    return bill('Invoice: deregistered member',`This membership is deregistered. Please pay the monthly arrears below by <b>${fdate(until)}</b>.`,[...monthRows],r.sumA,
+    return bill('Invoice: deregistered member',`This membership is deregistered. Please pay the ${r.newDefault?'registration fee and monthly arrears':'monthly arrears'} below by <b>${fdate(until)}</b>.`,[...(r.newDefault?regRow:[]),...monthRows],r.sumA+(r.newDefault?r.regShort:0),
       `<p><b>Valid until ${fdate(until)}</b> (first printed ${fdate(printed)}). After that date the member must re-register.</p>`)}
   const rows=[...regRow,...monthRows,...unmetRows];let total=r.regShort+r.sumA+r.sumU;
   if(r.long){rows.push(['Mandatory fee',money(LONG_MANDATORY)]);total+=LONG_MANDATORY}
@@ -813,7 +816,7 @@ const REP={
   const ORD=['monthly','registration','reinstatement','special'],L=[],rows=[];let tI=0,tE=0;const open0=bal;
   for(let i=0;i<=last;i++){
    const inc=new Map(),exm=new Map();
-   pay.filter(p=>!p.case_id&&mi(p.paid_on)===i).forEach(p=>{const k=p.kind==='reregistration'?'registration':p.kind,l=incType(p)==='meeting_fine'?'Fines for missing meetings':incType(p)==='funeral_arrears'?'Funeral contribution arrears':(RL[k]||'Other receipts');inc.set(l,(inc.get(l)||0)+N(p.amount))});
+   pay.filter(p=>!p.case_id&&mi(p.paid_on)===i).forEach(p=>{const k=p.kind==='reregistration'?'registration':p.kind,l=incType(p)==='default_security_fee'?'Default security fees':incType(p)==='meeting_fine'?'Fines for missing meetings':incType(p)==='funeral_arrears'?'Funeral contribution arrears':(RL[k]||'Other receipts');inc.set(l,(inc.get(l)||0)+N(p.amount))});
    oi.filter(x=>x.source_type!=='opening_balance'&&mi(x.received_on)===i).forEach(x=>{const l=OI[x.source_type]||OT[x.source_type]||'Other income';inc.set(l,(inc.get(l)||0)+N(x.amount))});
    ex.filter(x=>mi(x.spent_on)===i).forEach(x=>{const l=x.category||'Other expenses';exm.set(l,(exm.get(l)||0)+N(x.amount))});
    const ti=[...inc.values()].reduce((a,b)=>a+b,0),te=[...exm.values()].reduce((a,b)=>a+b,0),bf=bal,cf=bf+ti-te,nm=MON[i]+' '+y;bal=cf;
@@ -873,8 +876,8 @@ const REP={
   const dayBefore=(()=>{const d=new Date(f.from+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})();
   const[r,pr]=await Promise.all([rpc('admin_income_expenditure',{p_from:f.from,p_to:f.to}),rpc('admin_income_expenditure',{p_from:'1900-01-01',p_to:dayBefore})]),N=x=>Number(x||0),ordr=k=>{const i=['monthly','registration','reinstatement','special'].indexOf(k);return i<0?9:i};
   const OI={well_wisher:'Well-wisher donations',donor:'Donor contributions',investment_return:'Return on investment',other:'Other income'};
-  const sp=await fetchAll(()=>db.from('v_admin_payments').select('amount,breakdown').eq('kind','special').eq('status','approved').is('case_id',null).gte('paid_on',f.from).lte('paid_on',f.to).order('id')),spT=t=>sp.filter(x=>incType(x)===t).reduce((a,x)=>a+N(x.amount),0),fA=spT('funeral_arrears'),fF=spT('meeting_fine');
-  const inc=[...r.income.slice().sort((a,b)=>ordr(a.kind)-ordr(b.kind)).map(x=>[x.kind==='reinstatement'?'Penalties and funeral arrears on reinstatement':(RL[x.kind]||x.kind),N(x.total)-(x.kind==='special'?fA+fF:0)]).filter(x=>Math.abs(x[1])>0.004),...(fA?[['Funeral contribution arrears (late bereavement contributions)',fA]]:[]),...(fF?[['Fines for missing meetings',fF]]:[]),...(r.other||[]).filter(x=>x.type!=='opening_balance').map(x=>[OI[x.type]||OT[x.type]||x.type,N(x.total)])];
+  const sp=await fetchAll(()=>db.from('v_admin_payments').select('amount,breakdown').eq('kind','special').eq('status','approved').is('case_id',null).gte('paid_on',f.from).lte('paid_on',f.to).order('id')),spT=t=>sp.filter(x=>incType(x)===t).reduce((a,x)=>a+N(x.amount),0),fA=spT('funeral_arrears'),fF=spT('meeting_fine'),fS=spT('default_security_fee');
+  const inc=[...r.income.slice().sort((a,b)=>ordr(a.kind)-ordr(b.kind)).map(x=>[x.kind==='reinstatement'?'Penalties and funeral arrears on reinstatement':(RL[x.kind]||x.kind),N(x.total)-(x.kind==='special'?fA+fF+fS:0)]).filter(x=>Math.abs(x[1])>0.004),...(fA?[['Funeral contribution arrears (late bereavement contributions)',fA]]:[]),...(fF?[['Fines for missing meetings',fF]]:[]),...(fS?[['Default security fees (re-registration)',fS]]:[]),...(r.other||[]).filter(x=>x.type!=='opening_balance').map(x=>[OI[x.type]||OT[x.type]||x.type,N(x.total)])];
   const sumT=a=>(a||[]).reduce((t,x)=>t+N(x.total),0),isOpen=x=>x.type==='opening_balance';
   const bf=sumT(pr.income)+sumT((pr.other||[]).filter(x=>!isOpen(x)))-sumT(pr.expenses),exp=r.expenses.map(x=>[x.category,N(x.total)]);
   const ti=inc.reduce((a,x)=>a+x[1],0),te=exp.reduce((a,x)=>a+x[1],0),net=ti-te;
@@ -1157,22 +1160,22 @@ document.addEventListener('click',e=>{
   const r=e.target.closest('[data-gr]');if(r)run(async()=>{const why=prompt('Reason for rejecting this shared payment:');if(!why)return;await rpc('admin_reject_group',{p_group:r.dataset.gr,p_reason:why});say('Shared payment rejected.');await refresh()});
   const g=e.target.closest('[data-ge]');if(g)run(()=>editGroup(g.dataset.ge))});
 
-/* Contributions clerk: add, edit, reset password, switch off. */
+/* Treasurer: add, edit, reset password, switch off. */
 let editClk=null;
 async function clkTab(){
   const r=await db.rpc('admin_clerks');
-  if(r.error){$('p-clk').innerHTML=`<div class="card"><h2>Clerk</h2><p class="muted">Run E-clerk.sql and F-clerk-admin.sql in Supabase first, then reload. (${esc(r.error.message)})</p></div>`;return}
+  if(r.error){$('p-clk').innerHTML=`<div class="card"><h2>Treasurer</h2><p class="muted">Run E-clerk.sql and F-clerk-admin.sql in Supabase first, then reload. (${esc(r.error.message)})</p></div>`;return}
   const list=r.data||[],x=editClk||{},link=location.origin+location.pathname.replace(/[^/]*$/,'')+'clerk.html';
-  $('p-clk').innerHTML=`<div class="card"><h2>Contributions clerk</h2><p>A clerk can only record welfare case contributions. They stay pending until you approve them in Payments.</p>
-   <p>Clerk page: <a href="clerk.html" target="_blank" rel="noopener">${esc(link)}</a> <button type="button" class="sm ghost" id="clk-copy">Copy link</button></p></div>
-   <div class="card"><h2>${x.user_id?'Edit clerk':'Add a clerk'}</h2><form id="f-clk"><div class="grid2">
+  $('p-clk').innerHTML=`<div class="card"><h2>Treasurer</h2><p>The treasurer can record any payment (monthly, registration, welfare case, reinstatement, re-registration) and items given. Everything stays pending until you approve it in Payments. Run L-treasurer-all-payments.sql in Supabase for this.</p>
+   <p>Treasurer page: <a href="clerk.html" target="_blank" rel="noopener">${esc(link)}</a> <button type="button" class="sm ghost" id="clk-copy">Copy link</button></p></div>
+   <div class="card"><h2>${x.user_id?'Edit treasurer':'Add the treasurer'}</h2><form id="f-clk"><div class="grid2">
    <div><label for="clk-n">Full name</label><input id="clk-n" value="${esc(x.full_name)}" required></div>
    <div><label for="clk-e">Email (the login)</label><input id="clk-e" type="email" value="${esc(x.email)}" required></div>
    ${x.user_id?`<div><label for="clk-a">Access</label><select id="clk-a"><option value="1"${x.active?' selected':''}>Active</option><option value="0"${x.active?'':' selected'}>Switched off</option></select></div>`:`<div><label for="clk-p">Password (at least 8 characters)</label><input id="clk-p" type="text" minlength="8" autocomplete="off"></div>`}
-   </div><button type="submit">${x.user_id?'Save changes':'Add clerk'}</button>${x.user_id?' <button type="button" id="clk-x" class="ghost">Cancel</button>':''}</form>
-   ${x.user_id?'':'<p class="muted">If the email already has a login (for example a member), they are made a clerk and their password is not changed.</p>'}</div>
-   <div class="card"><h2>Clerks</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Last login</th><th></th></tr></thead><tbody>${list.map(c=>`<tr><td>${esc(c.full_name)}${c.is_member?' <span class="muted">(member)</span>':''}</td><td>${esc(c.email)}</td><td>${c.active?'Active':'Switched off'}</td><td>${c.last_sign_in?fdate(c.last_sign_in.slice(0,10)):'Never'}</td>
-   <td><button class="sm ghost" data-ke="${c.user_id}">Edit</button> <button class="sm ghost" data-kp="${c.user_id}">Reset password</button> <button class="sm danger" data-kd="${c.user_id}">Remove role</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No clerk yet.</td></tr>'}</tbody></table></div></div>`;
+   </div><button type="submit">${x.user_id?'Save changes':'Add treasurer'}</button>${x.user_id?' <button type="button" id="clk-x" class="ghost">Cancel</button>':''}</form>
+   ${x.user_id?'':'<p class="muted">If the email already has a login (for example a member), they are made the treasurer and their password is not changed.</p>'}</div>
+   <div class="card"><h2>Treasurers</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Last login</th><th></th></tr></thead><tbody>${list.map(c=>`<tr><td>${esc(c.full_name)}${c.is_member?' <span class="muted">(member)</span>':''}</td><td>${esc(c.email)}</td><td>${c.active?'Active':'Switched off'}</td><td>${c.last_sign_in?fdate(c.last_sign_in.slice(0,10)):'Never'}</td>
+   <td><button class="sm ghost" data-ke="${c.user_id}">Edit</button> <button class="sm ghost" data-kp="${c.user_id}">Reset password</button> <button class="sm danger" data-kd="${c.user_id}">Remove role</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No treasurer yet.</td></tr>'}</tbody></table></div></div>`;
   $('clk-copy').onclick=()=>navigator.clipboard.writeText(link).then(()=>say('Link copied.'),()=>say(link));
   if($('clk-x'))$('clk-x').onclick=()=>{editClk=null;clkTab()};
   $('f-clk').onsubmit=e=>{e.preventDefault();run(async()=>{
@@ -1180,8 +1183,8 @@ async function clkTab(){
     else{const m=await rpc('admin_clerk_create',{p_full_name:$('clk-n').value,p_email:$('clk-e').value,p_password:$('clk-p').value});say(m)}
     editClk=null;await clkTab()})};
   document.querySelectorAll('[data-ke]').forEach(b=>b.onclick=()=>{editClk=list.find(c=>c.user_id===b.dataset.ke);clkTab().then(()=>scrollTo(0,0))});
-  document.querySelectorAll('[data-kp]').forEach(b=>b.onclick=()=>run(async()=>{const pw=prompt('New password for this clerk (at least 8 characters):');if(!pw)return;await rpc('admin_clerk_password',{p_user_id:b.dataset.kp,p_password:pw});say('Password changed. Tell the clerk the new password.')}));
-  document.querySelectorAll('[data-kd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Remove the clerk role? Their login stays but they can no longer record contributions.'))return;await rpc('admin_clerk_remove',{p_user_id:b.dataset.kd});say('Clerk role removed.');await clkTab()}))}
+  document.querySelectorAll('[data-kp]').forEach(b=>b.onclick=()=>run(async()=>{const pw=prompt('New password for this treasurer (at least 8 characters):');if(!pw)return;await rpc('admin_clerk_password',{p_user_id:b.dataset.kp,p_password:pw});say('Password changed. Tell the clerk the new password.')}));
+  document.querySelectorAll('[data-kd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Remove the treasurer role? Their login stays but they can no longer record contributions.'))return;await rpc('admin_clerk_remove',{p_user_id:b.dataset.kd});say('Clerk role removed.');await clkTab()}))}
 
 const OT={well_wisher:'Well-wisher',donor:'Donor',investment_return:'Return on investment',opening_balance:'Opening balance (brought forward)',other:'Other'};
 let editOI=null;

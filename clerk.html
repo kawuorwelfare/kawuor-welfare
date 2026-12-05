@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Great Kawuor Welfare Group – Record contributions</title>
+<title>The Great Kawuor Welfare Group – Treasurer: record payments</title>
 <meta name="robots" content="noindex">
 <style>
 :root{--bg:#f4f8f5;--surface:#fff;--ink:#12281d;--muted:#4a5d52;--brand:#1b5e3a;--brand-ink:#fff;--line:#d5e2d9;--ok:#1d7a4d;--warn:#a96a00;--bad:#b3261e;color-scheme:light}
@@ -20,20 +20,22 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 </head>
 <body>
 <div id="msg" hidden role="status"></div>
-<header><div class="wrap"><h1>Record welfare contributions</h1><button id="logout" class="ghost" hidden>Log out</button></div></header>
+<header><div class="wrap"><h1>Treasurer: record payments</h1><button id="logout" class="ghost" hidden>Log out</button></div></header>
 <main class="wrap">
 <form id="f-login" class="card" hidden><h2>Log in</h2>
 <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required>
 <label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password" required>
 <button type="submit">Log in</button></form>
 <div id="app" hidden>
-<form id="f-pay" class="card"><h2>New contribution</h2>
-<p class="muted">Your entries wait for the administrator to approve them. You can record welfare case contributions only.</p>
-<label for="c-case">Welfare case</label><select id="c-case" required></select>
-<label for="c-find">Contributor</label>
+<form id="f-pay" class="card"><h2>New payment</h2>
+<p class="muted">Every payment you record waits for the administrator to approve it.</p>
+<label for="c-kind">Payment for</label><select id="c-kind"><option value="monthly">Monthly contribution</option><option value="registration">Registration fee</option><option value="special">Welfare case contribution</option><option value="reinstatement">Reinstatement</option><option value="reregistration">Re-registration</option></select>
+<div id="c-casew" hidden><label>Welfare case</label><div id="c-cases"></div></div>
+<label>Paid by</label>
 <label style="font-weight:400;margin:0"><input type="checkbox" id="c-non" style="width:auto"> Not a member (friend or well-wisher)</label>
 <div id="c-mem"><input id="c-find" placeholder="Type a name or number to search" autocomplete="off"><select id="c-who" size="5" style="margin-top:.3rem"></select></div>
 <div id="c-nonw" hidden><label for="c-name">Name of the well-wisher</label><input id="c-name"></div>
+<div id="c-yw"><label for="c-year">Contribution year</label><input id="c-year" type="number" min="2000" max="2100"></div>
 <label for="c-amt">Amount (KSh)</label><input id="c-amt" type="number" min="1" step="1" inputmode="numeric" required>
 <label for="c-date">Date paid</label><input id="c-date" type="date" required>
 <label for="c-meth">Paid by</label><select id="c-meth"><option>M-Pesa</option><option>Cash</option></select>
@@ -49,7 +51,7 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <label>Items</label><div id="i-lines"></div><p><button type="button" id="i-add" class="ghost">+ Add another item</button></p>
 <button type="submit" id="i-save">Save items</button></form>
 <div class="card"><h2>My recent items</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>Item</th><th>Status</th></tr></thead><tbody id="mine-i"></tbody></table></div></div>
-<div class="card"><h2>My recent entries</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>Case</th><th class="n">KSh</th><th>Status</th></tr></thead><tbody id="mine"></tbody></table></div></div>
+<div class="card"><h2>My recent entries</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>For</th><th class="n">KSh</th><th>Status</th></tr></thead><tbody id="mine"></tbody></table></div></div>
 </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
@@ -65,7 +67,8 @@ async function run(f){try{say('');await f()}catch(e){say(friendly(e),true)}}
 function parseMsg(t){const s=String(t||'');let code=null,m=s.match(/\b([A-Z][A-Z0-9]{9})\b(?=[\s.,:-]*Confirmed)/);if(m)code=m[1];
  if(!code){m=s.match(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])([A-Z0-9]{10})\b/);if(m)code=m[1]}
  let amount=null;m=s.match(/(?:ksh?s?|kes)\.?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);if(m)amount=Number(m[1].replace(/,/g,''));return{code,amount}}
-let uid=null,members=[];
+const KL={monthly:'Monthly',registration:'Registration',special:'Welfare case',reinstatement:'Reinstatement',reregistration:'Re-registration'};
+let uid=null,members=[],cases=[];
 $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error)throw error})};
 $('logout').onclick=()=>db.auth.signOut();
 db.auth.onAuthStateChange((ev,s)=>{if(s&&s.user){if(s.user.id!==uid){uid=s.user.id;setTimeout(start,0)}}else{uid=null;$('app').hidden=true;$('logout').hidden=true;$('f-login').hidden=false}});
@@ -73,26 +76,27 @@ db.auth.getSession().then(({data})=>{if(!data.session)$('f-login').hidden=false}
 async function start(){await run(async()=>{
   $('f-login').hidden=true;$('logout').hidden=false;
   const ok=await db.rpc('is_clerk');if(ok.error)throw ok.error;
-  if(!ok.data){$('app').hidden=true;say('This page is only for the contributions clerk. Your account does not have that role.',true);return}
-  const[c,m]=await Promise.all([db.rpc('clerk_cases'),db.rpc('clerk_members')]);if(c.error)throw c.error;if(m.error)throw m.error;
-  members=m.data||[];$('c-case').innerHTML=(c.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';
-  $('i-case').innerHTML=$('c-case').innerHTML;$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI()})}
-function filter(){const q=$('c-find').value.trim().toLowerCase();$('c-who').innerHTML=members.filter(x=>!q||x.full_name.toLowerCase().includes(q)||String(x.number).toLowerCase().includes(q)).slice(0,60).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} · ${esc(x.number)}</option>`).join('');if($('c-who').options.length===1)$('c-who').selectedIndex=0}
-function sync(){const non=$('c-non').checked,cash=$('c-meth').value==='Cash';$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
+  if(!ok.data){$('app').hidden=true;say('This page is only for the treasurer. Your account does not have that role.',true);return}
+  const[c,m]=await Promise.all([db.rpc('clerk_cases'),db.rpc('clerk_members_all')]);if(c.error)throw c.error;if(m.error)throw m.error;
+  members=m.data||[];cases=c.data||[];$('c-cases').innerHTML=cases.map((x,i)=>`<label style="display:block;font-weight:400;border:1px solid var(--line);border-radius:.5rem;padding:.5rem .7rem;margin:.3rem 0"><input type="radio" name="c-case" value="${esc(x.id)}" style="width:auto"${i?'':' checked'}> <b>${esc(x.title)}</b><br><span class="muted">For ${esc(x.beneficiary_name)} · ${fdate(x.case_date)}</span></label>`).join('')||'<p class="muted">No welfare case is open.</p>';
+  $('i-case').innerHTML=cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';$('c-year').value=new Date().getFullYear();$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI()})}
+function filter(){const q=$('c-find').value.trim().toLowerCase();$('c-who').innerHTML=members.filter(x=>!q||x.full_name.toLowerCase().includes(q)||String(x.number).toLowerCase().includes(q)).slice(0,60).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} · ${esc(x.number)}${x.status==='active'?'':' ('+esc(x.status)+')'}</option>`).join('');if($('c-who').options.length===1)$('c-who').selectedIndex=0}
+function sync(){const k=$('c-kind').value;if($('c-non').checked&&k!=='special')$('c-kind').value=k;const non=$('c-non').checked&&$('c-kind').value==='special',cash=$('c-meth').value==='Cash';$('c-casew').hidden=$('c-kind').value!=='special';$('c-yw').hidden=$('c-kind').value!=='monthly';$('c-non').parentElement.hidden=$('c-kind').value!=='special';if($('c-kind').value!=='special')$('c-non').checked=false;$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
   const p=parseMsg($('c-msg').value);$('c-read').textContent=cash||!$('c-msg').value.trim()?'':p.code&&p.amount?`Found: code ${p.code}, amount KSh ${money(p.amount)}`:'Could not read the code and amount. Check the message or type the code.'}
-$('c-find').oninput=filter;$('c-non').onchange=sync;$('c-meth').onchange=sync;
+$('c-find').oninput=filter;$('c-non').onchange=sync;$('c-kind').onchange=sync;$('c-meth').onchange=sync;
 $('c-msg').oninput=()=>{sync();const p=parseMsg($('c-msg').value);if(p.code&&!$('c-ref').value)$('c-ref').value=p.code;if(p.amount&&!$('c-amt').value)$('c-amt').value=p.amount};
 async function mine(){const r=await db.rpc('clerk_my_entries');if(r.error)throw r.error;
-  $('mine').innerHTML=(r.data||[]).map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${esc(x.who)}</td><td>${esc(x.case_title||'')}</td><td class="n">${money(x.amount)}</td><td class="st-${esc(x.status)}">${x.status==='pending'?'Waiting for approval':x.status==='approved'?'Approved':'Rejected'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}
+  $('mine').innerHTML=(r.data||[]).map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${esc(x.who)}</td><td>${esc(KL[x.kind]||x.kind)}${x.case_title?': '+esc(x.case_title):''}</td><td class="n">${money(x.amount)}</td><td class="st-${esc(x.status)}">${x.status==='pending'?'Waiting for approval':x.status==='approved'?'Approved':'Rejected'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}
 $('f-pay').onsubmit=e=>{e.preventDefault();run(async()=>{
-  const non=$('c-non').checked,meth=$('c-meth').value,cash=meth==='Cash',btn=$('c-save');
-  if(!$('c-case').value)throw new Error('There is no case to record against.');
+  const kind=$('c-kind').value,non=$('c-non').checked&&kind==='special',meth=$('c-meth').value,cash=meth==='Cash',btn=$('c-save');
+  const cs=document.querySelector('input[name=c-case]:checked');
+  if(kind==='special'&&!cs)throw new Error('Choose the welfare case.');
   if(!non&&!$('c-who').value)throw new Error('Choose the member from the list.');
   if(non&&!$('c-name').value.trim())throw new Error('Type the name of the well-wisher.');
   const who=non?$('c-name').value.trim():$('c-who').selectedOptions[0].textContent,amt=+$('c-amt').value;
-  if(!confirm(`Record KSh ${money(amt)} from ${who}?`))return;
+  if(!confirm(`Record KSh ${money(amt)} (${KL[kind]}) from ${who}?`))return;
   btn.disabled=true;try{
-    const r=await db.rpc('clerk_record_case_payment',{p_case_id:$('c-case').value,p_member_id:non?null:$('c-who').value,p_contributor_name:non?$('c-name').value.trim():null,p_amount:amt,p_paid_on:$('c-date').value,p_method:meth,p_reference:cash?null:$('c-ref').value.trim()||null,p_message_text:cash?null:$('c-msg').value.trim()||null});
+    const r=await db.rpc('clerk_record_payment',{p_member_id:non?null:$('c-who').value,p_kind:kind,p_amount:amt,p_paid_on:$('c-date').value,p_method:meth,p_reference:cash?null:$('c-ref').value.trim()||null,p_message_text:cash?null:$('c-msg').value.trim()||null,p_period_year:kind==='monthly'?+$('c-year').value:null,p_case_id:kind==='special'&&cs?cs.value:null,p_contributor_name:non?$('c-name').value.trim():null});
     if(r.error)throw r.error;
     say('Saved. It will count once the administrator approves it.');$('c-amt').value='';$('c-msg').value='';$('c-ref').value='';$('c-name').value='';$('c-find').value='';filter();sync();await mine()}finally{btn.disabled=false}})};
 function fi(){const q=$('i-find').value.trim().toLowerCase();$('i-who').innerHTML=members.filter(x=>!q||x.full_name.toLowerCase().includes(q)||String(x.number).toLowerCase().includes(q)).slice(0,60).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} · ${esc(x.number)}</option>`).join('');if($('i-who').options.length===1)$('i-who').selectedIndex=0}
