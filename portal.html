@@ -145,10 +145,10 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
 $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{
   let who=$('l-email').value.trim();if(!who)throw new Error('Enter your email or your National ID number.');
   if(!who.includes('@')){const r=await db.rpc('login_email_for_id',{p_id:who});if(r.error)throw r.error;if(!r.data)throw new Error('We could not find an account for that ID number. Check the number, or log in with your email.');who=r.data}
-  lastEmail=who;const{error}=await db.auth.signInWithPassword({email:who,password:$('l-pass').value});
+  secLoginGate();lastEmail=who;const{error}=await db.auth.signInWithPassword({email:who,password:$('l-pass').value});if(error&&!/not confirmed/i.test(error.message))secLoginFail();
   const nc=!!(error&&/not confirmed/i.test(error.message));$('resend').hidden=!nc;
   if(nc)throw new Error('Your email is not confirmed yet. Open the confirmation email we sent you and tap its link, or tap "Resend my confirmation email" below. If the link has expired, resend it and use the newest email.');
-  if(error)throw error})};
+  if(error)throw error;secLoginOk()})};
 $('resend').onclick=()=>run(async()=>{const{error}=await db.auth.resend({type:'signup',email:lastEmail,options:{emailRedirectTo:location.origin+'/portal.html'}});if(error)throw error;say('A new confirmation email has been sent. Open the newest one and tap its link, then log in.')});
 $('f-register').onsubmit=e=>{e.preventDefault();run(async()=>{
   const nm=$('r-name').value.trim().replace(/\s+/g,' '),idv=$('r-id').value.trim(),ph=$('r-phone').value.trim(),em=$('r-email').value.trim(),p1=$('r-pass').value,p2=$('r-pass2').value;
@@ -319,8 +319,8 @@ async function cases(){
   const{data,error}=await db.from('v_case_progress').select('*').order('status').order('case_date',{ascending:false});
   $('p-cases').innerHTML=error?'<div class="card">Could not load cases.</div>':(data||[]).map(x=>`<div class="card"><h2>${esc(x.title)}</h2>
    <p><b>${esc(x.beneficiary_name)}</b> · ${fdate(x.case_date)} · ${x.status==='open'?'Open':'Closed'}</p><p>${esc(x.details)}</p>
-   ${x.target_amount?`<div class="bar" role="img" aria-label="${x.percent}% collected"><i style="width:${x.percent}%"></i></div><p>Collected ${money(x.collected)} of ${money(x.target_amount)} · Remaining ${money(x.remaining)}</p>`:`<p>Collected ${money(x.collected)}</p>`}
-   <p><button type="button" class="ghost" data-cl="${esc(x.id)}">Show who contributed</button> <button type="button" class="ghost" data-cu="${esc(x.id)}" data-co="${Number(x.collected)||0}">Show how the money was used</button></p><div id="cl-${esc(x.id)}"></div><div id="cu-${esc(x.id)}"></div></div>`).join('')||'<div class="card muted">No welfare cases at the moment.</div>';
+   ${x.target_amount&&x.case_date>='2025-01-01'?`<div class="bar" role="img" aria-label="${x.percent}% collected"><i style="width:${x.percent}%"></i></div><p>Collected ${money(x.collected)} of ${money(x.target_amount)} · Remaining ${money(x.remaining)}</p>`:`<p>Collected ${money(x.collected)}</p>`}
+   <p><button type="button" class="ghost" data-cl="${esc(x.id)}">Show who contributed</button> <button type="button" class="ghost" data-cu="${esc(x.id)}" data-co="${Number(x.collected)||0}">Show how the money was used</button> <button type="button" class="ghost" data-ci="${esc(x.id)}">Show items given</button></p><div id="ci-${esc(x.id)}"></div><div id="cl-${esc(x.id)}"></div><div id="cu-${esc(x.id)}"></div></div>`).join('')||'<div class="card muted">No welfare cases at the moment.</div>';
   document.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>run(async()=>{
     const id=b.dataset.cl,box=$('cl-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show who contributed';return}
     const r=await db.rpc('case_contribution_list',{p_case_id:id});
@@ -329,6 +329,11 @@ async function cases(){
     const table=`<table><thead><tr><th>No.</th><th>Name</th><th>Amount contributed</th></tr></thead><tbody>${rows.map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.contributor)}</td><td style="text-align:right">${money(o.total)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No contributions have been recorded yet.</td></tr>'}</tbody><tfoot><tr><td></td><td><b>Total (${rows.length} contributor${rows.length===1?'':'s'})</b></td><td style="text-align:right"><b>${money(tot)}</b></td></tr></tfoot></table>`;
     box.innerHTML=`<div class="scroll" style="margin-top:.6rem">${table}</div>`;
     b.textContent='Hide the list'}));
+  document.querySelectorAll('[data-ci]').forEach(b=>b.onclick=()=>run(async()=>{
+    const id=b.dataset.ci,box=$('ci-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show items given';return}
+    const r=await db.rpc('case_item_list',{p_case_id:id});if(r.error)throw r.error;
+    box.innerHTML=`<div class="scroll" style="margin-top:.6rem"><table><thead><tr><th>Date</th><th>Given by</th><th>Item</th><th>Qty</th><th>Estimated value</th></tr></thead><tbody>${(r.data||[]).map(i=>`<tr><td>${fdate(i.given_on)}</td><td>${esc(i.giver_name)}</td><td>${esc(i.item)}</td><td>${Number(i.quantity)}</td><td>${i.est_value==null?'':money(i.est_value)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">No items have been recorded.</td></tr>'}</tbody></table></div>`;
+    b.textContent='Hide items'}));
   const UK={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense',other:'Other use'};
   document.querySelectorAll('[data-cu]').forEach(b=>b.onclick=()=>run(async()=>{
     const id=b.dataset.cu,box=$('cu-'+id);if(box.innerHTML){box.innerHTML='';b.textContent='Show how the money was used';return}
@@ -431,7 +436,7 @@ async function docs(){
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>run(async()=>{const r=await db.storage.from('documents').createSignedUrl(b.dataset.open,120);if(r.error)throw r.error;window.open(r.data.signedUrl,'_blank','noopener')}))}
 
 async function uploadProof(file){
-  if(file.size>5*1048576)throw new Error('The attachment is larger than 5 MB.');
+  await secCheckFile(file,'proof');
   const path=`${me.id}/${crypto.randomUUID()}-${file.name.replace(/[^A-Za-z0-9._-]/g,'_')}`;
   const up=await db.storage.from('payment-proofs').upload(path,file,{contentType:file.type||'application/octet-stream'});if(up.error)throw up.error;return path}
 
@@ -480,6 +485,27 @@ async function officials(){
   $('p-officials').innerHTML=o.error?'<div class="card">Could not load the officials.</div>':list.length?`<div class="card"><h2>Officials of the group</h2><div class="officials">${list.map(x=>`<div class="off"><small class="muted">${esc(x.position)}</small><br><b>${esc(x.full_name)}</b><br>${x.phone?`<a href="tel:${esc(String(x.phone).replace(/[^0-9+]/g,''))}">${esc(x.phone)}</a>`:''}${x.term_start?`<br><span class="muted">Appointed: ${fdate(x.term_start)}</span>`:''}${x.term_end?`<br><span class="muted">Term ends: ${fdate(x.term_end)} (term ${x.term_no})</span>`:''}</div>`).join('')}</div>${note?`<p class="muted" style="margin-top:1rem">${esc(note)}</p>`:''}</div>${(ch.data||[]).length?`<div class="card"><h2>Changes in leadership</h2>${ch.data.map(c=>`<p><b>${fdate(c.changed_on)}</b> · ${esc(c.position)}: ${txt(c)}${c.reason?`<br><span class="muted">Reason: ${esc(c.reason)}</span>`:''}</p>`).join('')}</div>`:''}`:'<div class="card muted">The list of officials will appear here soon.</div>'}
 
 if(!KAWUOR_CONFIG.url||KAWUOR_CONFIG.url.includes('YOUR-PROJECT'))say('Setup needed: add your Supabase URL and anon key to config.js.',true);
+
+/* ---------- Security helpers: login throttle, file checks, input limits ---------- */
+function secLoginGate(){try{const o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.until&&Date.now()<o.until){const m=Math.ceil((o.until-Date.now())/60000);throw new Error('Too many failed log in attempts. Please wait '+m+' minute'+(m===1?'':'s')+' and try again.')}}catch(e){if(/Too many/.test(e.message))throw e}}
+function secLoginFail(){try{const n=Date.now(),o=JSON.parse(localStorage.getItem('kw_lg')||'{}'),f=(o.f||[]).filter(t=>n-t<900000);f.push(n);localStorage.setItem('kw_lg',JSON.stringify({f,until:f.length>=5?n+300000:0}))}catch(e){}}
+function secLoginOk(){try{localStorage.removeItem('kw_lg')}catch(e){}}
+const SEC_TYPES={proof:{ext:['jpg','jpeg','png','webp','pdf'],mb:5},image:{ext:['jpg','jpeg','png','webp'],mb:5},doc:{ext:['pdf','doc','docx','xls','xlsx','png','jpg','jpeg','txt'],mb:10},sig:{ext:['png'],mb:1}};
+async function secCheckFile(f,kind){
+  const t=SEC_TYPES[kind];if(!f)throw new Error('Choose a file.');
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  if(f.name.length>150)throw new Error('The file name is too long. Rename the file and try again.');
+  if(/\.(exe|js|html?|php|sh|bat|cmd|msi|svg|jar|com|scr)(\.|$)/i.test(f.name))throw new Error('This type of file is not allowed.');
+  if(!t.ext.includes(ext))throw new Error('This file type is not allowed. Allowed: '+t.ext.join(', ').toUpperCase()+'.');
+  if(f.size>t.mb*1048576)throw new Error('The file is larger than '+t.mb+' MB.');
+  if(f.size<1)throw new Error('The file is empty.');
+  const b=new Uint8Array(await f.slice(0,12).arrayBuffer()),h=Array.from(b).map(x=>x.toString(16).padStart(2,'0')).join(''),asc=String.fromCharCode(...b);
+  const ok=ext==='png'?h.startsWith('89504e47'):(ext==='jpg'||ext==='jpeg')?h.startsWith('ffd8ff'):ext==='pdf'?asc.startsWith('%PDF'):ext==='webp'?(asc.startsWith('RIFF')&&asc.slice(8,12)==='WEBP'):(ext==='docx'||ext==='xlsx')?h.startsWith('504b'):(ext==='doc'||ext==='xls')?h.startsWith('d0cf11e0'):true;
+  if(!ok)throw new Error('The file does not match its type. Please choose the original file.')}
+function secInputs(){document.querySelectorAll('input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel]').forEach(i=>{if(!i.maxLength||i.maxLength<0)i.maxLength=200});
+  document.querySelectorAll('textarea').forEach(i=>{if(!i.maxLength||i.maxLength<0)i.maxLength=3000});
+  document.querySelectorAll('input[type=number]').forEach(i=>{if(!i.max)i.max='100000000'})}
+secInputs();{let tm;new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(secInputs,300)}).observe(document.body,{childList:true,subtree:true})}
 </script>
 </body>
 </html>

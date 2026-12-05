@@ -74,6 +74,7 @@ tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
     <button role="tab" data-tab="dash" aria-selected="true">Dashboard</button>
     <button role="tab" data-tab="members" aria-selected="false">Members</button>
     <button role="tab" data-tab="pay" aria-selected="false">Payments</button>
+    <button role="tab" data-tab="ana" aria-selected="false">Analytics</button>
     <button role="tab" data-tab="watch" aria-selected="false">Default watch</button>
     <button role="tab" data-tab="cases" aria-selected="false">Welfare cases</button>
     <button role="tab" data-tab="elig" aria-selected="false">Eligibility</button>
@@ -88,7 +89,7 @@ tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
     <button role="tab" data-tab="doc" aria-selected="false">Documents</button>
     <button role="tab" data-tab="aud" aria-selected="false">Audit log</button>
   </div>
-  <div id="p-dash"></div><div id="p-members" hidden></div><div id="p-pay" hidden></div><div id="p-watch" hidden></div><div id="p-cases" hidden></div><div id="p-elig" hidden></div><div id="p-exp" hidden></div><div id="p-oi" hidden></div><div id="p-ann" hidden></div><div id="p-hlp" hidden></div><div id="p-of" hidden></div><div id="p-clk" hidden></div><div id="p-rep" hidden></div><div id="p-prof" hidden></div><div id="p-set" hidden></div><div id="p-doc" hidden></div><div id="p-aud" hidden></div>
+  <div id="p-dash"></div><div id="p-ana" hidden></div><div id="p-members" hidden></div><div id="p-pay" hidden></div><div id="p-watch" hidden></div><div id="p-cases" hidden></div><div id="p-elig" hidden></div><div id="p-exp" hidden></div><div id="p-oi" hidden></div><div id="p-ann" hidden></div><div id="p-hlp" hidden></div><div id="p-of" hidden></div><div id="p-clk" hidden></div><div id="p-rep" hidden></div><div id="p-prof" hidden></div><div id="p-set" hidden></div><div id="p-doc" hidden></div><div id="p-aud" hidden></div>
 </section>
 </main>
 <div id="rcpt"></div>
@@ -150,8 +151,8 @@ function tag(s){const L={reversed:'deleted'};return `<span class="tag t-${esc(s)
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','prof','set','doc','aud','oi','of','clk'])$('p-'+t).hidden=t!==b.dataset.tab});
-$('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error)throw error})};
+  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','prof','set','doc','aud','oi','of','clk','ana'])$('p-'+t).hidden=t!==b.dataset.tab;if(b.dataset.tab==='ana')anaTab()});
+$('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{secLoginGate();const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error){secLoginFail();throw error}secLoginOk()})};
 $('logout').onclick=()=>db.auth.signOut();
 db.auth.onAuthStateChange((ev,s)=>{
   if(s&&s.user){if(s.user.id!==uid){uid=s.user.id;setTimeout(start,0)}}
@@ -376,7 +377,7 @@ async function payoutsUI(cases){
    <h3>Expenses</h3><div id="po-lines"></div><p><button type="button" id="po-add" class="sm ghost">+ Add another expense</button></p>
    <label for="po-ben">Money sent to the beneficiary, KSh (leave empty if none)</label><input id="po-ben" type="number" min="0.01" step="any">
    <p><b id="po-total"></b></p>
-   <label for="po-f">Photo of the receipt (optional)</label><input id="po-f" type="file" accept="image/*">
+   <label for="po-f">Photo of the receipt (optional)</label><input id="po-f" type="file" accept=".jpg,.jpeg,.png,.webp">
    <label for="po-ms">Message attached (paste the M-Pesa message or write a note)</label><textarea id="po-ms" rows="3"></textarea>
    <button type="submit">Save all</button> <button type="button" id="po-bal" class="ghost">Send the remaining balance to beneficiary</button> <button type="button" id="po-print" class="ghost">Print case account</button></form></div>
    <div class="card"><h2>How this case's money was used</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Expense</th><th>Paid by</th><th>Amount</th><th></th></tr></thead><tbody>${mine.map(p=>`<tr><td>${fdate(p.paid_on)}</td><td style="white-space:normal">${esc(poName(p))}${p.message_text?'<br><span class="muted">Message: '+esc(p.message_text)+'</span>':''}</td><td>${p.method==='mpesa'?'M-Pesa':'Cash'}${p.reference?'<br>'+esc(p.reference):''}</td><td>${money(p.amount)}</td><td>${p.receipt_path?`<button class="sm ghost" data-por="${esc(p.receipt_path)}">View receipt</button> `:''}<button class="sm danger" data-pod="${p.id}" data-pof="${esc(p.receipt_path||'')}">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}</tbody><tfoot><tr><th colspan="3">Total used</th><th>${money(out)}</th><th></th></tr></tfoot></table></div></div>`;
@@ -409,7 +410,7 @@ async function payoutsUI(cases){
     const free=bal+(ep?Number(ep.amount):0);
     if(a>free+0.004&&!confirm(`This is more than the balance held for this case (${money(Math.max(free,0))}). Save anyway?`))return;
     const fl=$('po-f').files[0];let rp=null;
-    if(fl){if(fl.size>5242880)throw new Error('The photo is too large. Please use a photo under 5 MB.');if(!/^image\//.test(fl.type))throw new Error('Please choose a photo (an image file).');
+    if(fl){await secCheckFile(fl,'image');
       rp=poCase+'/'+Date.now()+'-'+fl.name.replace(/[^A-Za-z0-9._-]/g,'_');const up=await db.storage.from('case-receipts').upload(rp,fl,{contentType:fl.type});
       if(up.error)throw new Error('The photo could not be uploaded. Run supabase-case-receipts.sql in Supabase first. ('+up.error.message+')')}
     const rows=lines.map(l=>({...(rp?{receipt_path:rp}:{}),...l,case_id:poCase,paid_on:$('po-d').value,method:m,reference:ref||null,message_text:msg||null}));
@@ -1058,7 +1059,7 @@ async function docTab(){
    ${data.map(d=>`<tr><td style="white-space:normal">${esc(d.title)}<br><span class="muted">${esc(d.description)}</span></td><td>${esc(d.category)}</td><td>${esc(d.file_name)}</td><td>${bytes(d.size_bytes)}</td><td>${fdate(d.created_at)}</td><td>${d.visible_to_members?tag('published').replace('published','can see'):tag('draft').replace('draft','hidden')}</td>
    <td><button class="sm ghost" data-do="${esc(d.file_path)}">Open</button> <button class="sm" data-dt="${d.id}" data-v="${d.visible_to_members}">${d.visible_to_members?'Hide':'Show'}</button> <button class="sm ghost" data-de="${d.id}" data-t="${esc(d.title)}" data-d="${esc(d.description)}" data-c="${esc(d.category)}">Edit</button> <button class="sm danger" data-dx="${d.id}" data-p="${esc(d.file_path)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">No documents yet.</td></tr>'}</tbody></table></div></div>`;
   $('f-doc').onsubmit=e=>{e.preventDefault();run(async()=>{
-    const f=$('df').files[0];if(!f)throw new Error('Choose a file.');if(f.size>10*1048576)throw new Error('The file is larger than 10 MB.');
+    const f=$('df').files[0];if(!f)throw new Error('Choose a file.');await secCheckFile(f,'doc');
     const path=crypto.randomUUID()+'/'+f.name.replace(/[^A-Za-z0-9._-]/g,'_');
     const up=await db.storage.from('documents').upload(path,f,{contentType:f.type||'application/octet-stream'});if(up.error)throw up.error;
     const ins=await db.from('documents').insert({title:$('dt').value.trim(),category:$('dc').value,description:$('dd').value.trim()||null,file_path:path,file_name:f.name,mime_type:f.type||null,size_bytes:f.size,visible_to_members:$('dv').checked});
@@ -1075,7 +1076,7 @@ async function docTab(){
     const w=await db.from('documents').update({title:t.trim(),description:d.trim()||null,category:DC.includes(c.trim())?c.trim():b.dataset.c}).eq('id',b.dataset.de);if(w.error)throw w.error;say('Document updated.');await docTab()}))}
 
 async function uploadProof(file,folder){
-  if(file.size>5*1048576)throw new Error('The attachment is larger than 5 MB.');
+  await secCheckFile(file,'proof');
   const path=`${folder}/${crypto.randomUUID()}-${file.name.replace(/[^A-Za-z0-9._-]/g,'_')}`;
   const up=await db.storage.from('payment-proofs').upload(path,file,{contentType:file.type||'application/octet-stream'});if(up.error)throw up.error;return path}
 async function openProof(path){const{data,error}=await db.storage.from('payment-proofs').createSignedUrl(path,120);if(error)throw error;window.open(data.signedUrl,'_blank','noopener')}
@@ -1314,6 +1315,85 @@ let payF={q:'',status:'',kind:'',year:'',from:'',to:''};
 document.addEventListener('submit',e=>{if(e.target.id==='f-pf'){e.preventDefault();payF={q:$('pf-q').value.trim(),status:$('pf-s').value,kind:$('pf-k').value,year:$('pf-y').value,from:$('pf-f').value,to:$('pf-t').value};run(()=>payTab())}});
 document.addEventListener('click',e=>{if(e.target.id==='pf-c'){payF={q:'',status:'',kind:'',year:'',from:'',to:''};run(()=>payTab())}});
 if(!KAWUOR_CONFIG.url||KAWUOR_CONFIG.url.includes('YOUR-PROJECT'))say('Setup needed: add your Supabase URL and key to config.js.',true);
+
+/* ---------- Analytics ---------- */
+let anaBusy=false;
+const ANA_COL=['#2a9d8f','#e9c46a','#e76f51','#5b7db1','#8ab17d'];
+function anaMonths(a,b){const out=[];let [y,m]=a.split('-').map(Number);const [y2,m2]=b.split('-').map(Number);while(y<y2||(y===y2&&m<=m2)){out.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++}}return out}
+const anaLab=k=>MON[+k.slice(5,7)-1]+' '+k.slice(2,4);
+function anaNice(mx){if(mx<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(mx))),n=mx/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p}
+function anaBars(labels,series,fmt){
+  const W=680,H=230,L=52,R=8,T=10,B=30,n=labels.length,tot=labels.map((_,i)=>series.reduce((a,s)=>a+(s.v[i]||0),0)),mx=anaNice(Math.max(...tot,1)),pw=W-L-R,bw=Math.max(4,pw/n*0.66);
+  let g='';for(let i=0;i<=4;i++){const v=mx*i/4,y=T+(H-T-B)*(1-i/4);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" fill="var(--muted)">${fmt?fmt(v):Math.round(v).toLocaleString('en-KE')}</text>`}
+  const step=Math.ceil(n/12);
+  labels.forEach((lb,i)=>{const x=L+pw/n*i+(pw/n-bw)/2;let y=H-B;series.forEach((s,k)=>{const h=(s.v[i]||0)/mx*(H-T-B);if(h>0){y-=h;g+=`<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${s.c}"><title>${esc(lb)} · ${esc(s.n)}: ${fmt?fmt(s.v[i]):money(s.v[i])}</title></rect>`}});
+    if(i%step===0)g+=`<text x="${x+bw/2}" y="${H-10}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(lb)}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Bar chart">${g}</svg>`+(series.length>1?`<p class="muted" style="margin:.2rem 0 0">${series.map(s=>`<span style="display:inline-block;width:.7rem;height:.7rem;background:${s.c};border-radius:2px;margin-right:.3rem;vertical-align:middle"></span>${esc(s.n)}`).join(' &nbsp; ')}</p>`:'')}
+function anaHBars(rows,fmt){const mx=Math.max(...rows.map(r=>r.v),1);return rows.map(r=>`<div style="display:flex;align-items:center;gap:.5rem;margin:.25rem 0"><div style="flex:0 0 38%;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.n)}">${esc(r.n)}</div><div style="flex:1;background:var(--line);border-radius:4px;height:1rem"><div style="width:${Math.max(r.v/mx*100,r.v>0?1:0)}%;background:${r.c||'var(--brand)'};height:100%;border-radius:4px"></div></div><div style="flex:0 0 5.5rem;text-align:right;font-size:.9rem">${fmt?fmt(r.v):money(r.v)}</div></div>`).join('')||'<p class="muted">Nothing to show.</p>'}
+async function anaTab(){
+  if(anaBusy)return;anaBusy=true;const box=$('p-ana');
+  try{
+  const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'),pv=new Date(now.getFullYear(),now.getMonth()-11,1),
+    f0=($('an-f')&&$('an-f').value)||(pv.getFullYear()+'-'+String(pv.getMonth()+1).padStart(2,'0')),f1=($('an-t')&&$('an-t').value)||cur;
+  if(f0>f1)throw new Error('The start month must be before the end month.');
+  box.innerHTML='<div class="card"><p class="muted">Loading analytics…</p></div>';
+  const[pays,mons,mem,cases,exps,oth]=await Promise.all([
+    fetchAll(()=>db.from('v_admin_payments').select('kind,amount,paid_on,method,case_id,status').eq('status','approved').order('id')),
+    fetchAll(()=>db.from('v_report_months').select('period,due_amount,paid').order('member_id').order('period').order('membership_id')),
+    fetchAll(()=>db.from('v_admin_members').select('member_id,status,category,joined_on,deregistered_on,arrears_months').order('member_id')),
+    fetchAll(()=>db.from('v_case_progress').select('id,title,beneficiary_name,case_date,collected,disbursed,balance,status').order('case_date').order('id')),
+    fetchAll(()=>db.from('expenses').select('spent_on,amount').order('id')),
+    fetchAll(()=>db.from('other_income').select('received_on,amount').order('id'))]);
+  const M=anaMonths(f0,f1),L=M.map(anaLab),ix=Object.fromEntries(M.map((k,i)=>[k,i])),Z=()=>M.map(()=>0);
+  const cat=p=>p.kind==='monthly'?0:(p.kind==='registration'||p.kind==='reregistration')?1:p.kind==='reinstatement'?2:p.case_id?3:4;
+  const CN=['Monthly contributions','Registration','Reinstatement','Welfare case money','Other special'],cs=CN.map(()=>Z()),inc=Z(),method={},cnt=Z();
+  let total=0,np=0;
+  for(const p of pays){const k=String(p.paid_on).slice(0,7);if(!(k in ix))continue;const a=Number(p.amount);cs[cat(p)][ix[k]]+=a;total+=a;np++;cnt[ix[k]]++;method[p.method||'Other']=(method[p.method||'Other']||0)+a;
+    if(!p.case_id||p.kind!=='special')inc[ix[k]]+=a}
+  const oi=Z(),ex=Z();for(const o of oth){const k=String(o.received_on).slice(0,7);if(k in ix)oi[ix[k]]+=Number(o.amount)}
+  for(const e of exps){const k=String(e.spent_on).slice(0,7);if(k in ix)ex[ix[k]]+=Number(e.amount)}
+  const due=Z(),paid=Z();for(const r of mons){const k=String(r.period).slice(0,7);if(k in ix&&k<=cur){due[ix[k]]+=Number(r.due_amount);paid[ix[k]]+=Math.min(Number(r.paid),Number(r.due_amount))}}
+  const dueT=due.reduce((a,b)=>a+b,0),paidT=paid.reduce((a,b)=>a+b,0),rate=dueT?Math.round(paidT/dueT*1000)/10:0;
+  const act=mem.filter(m=>m.status==='active'),joined=Z(),left=Z();
+  for(const m of mem){const j=String(m.joined_on||'').slice(0,7),d=String(m.deregistered_on||'').slice(0,7);if(j in ix)joined[ix[j]]++;if(d in ix)left[ix[d]]++}
+  const bands=[['Up to date',x=>x<=0],['1 to 3 months behind',x=>x>=1&&x<=3],['4 to 6 months behind',x=>x>=4&&x<=6],['7 or more months behind',x=>x>=7]],
+    band=bands.map(([n,f],i)=>({n,v:act.filter(m=>f(Number(m.arrears_months||0))).length,c:['var(--ok)','#e9c46a','#e76f51','var(--bad)'][i]}));
+  const cin=M.map((_,i)=>inc[i]+oi[i]),net=cin.reduce((a,b)=>a+b,0)-ex.reduce((a,b)=>a+b,0),cnr=x=>x.toLocaleString('en-KE');
+  const cList=cases.filter(c=>String(c.case_date).slice(0,7)>=f0&&String(c.case_date).slice(0,7)<=f1).slice(-10).reverse();
+  const S=(l,v,s)=>`<div class="stat"><small>${l}</small><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`;
+  box.innerHTML=`<div class="card"><h2>Analytics</h2><p class="muted">How the group is doing over time. Only approved payments are counted. Choose the period, then press Show.</p>
+   <form id="f-an" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end"><div><label for="an-f">From month</label><input id="an-f" type="month" value="${f0}" max="${cur}"></div><div><label for="an-t">To month</label><input id="an-t" type="month" value="${f1}" max="${cur}"></div><button type="submit">Show</button></form></div>
+  <div class="card"><div class="stats">${S('Money received',money(total),np+' payments')}${S('Average per payment',money(np?Math.round(total/np):0))}${S('Monthly dues paid',rate+'%','of '+money(dueT)+' due')}${S('Active memberships',act.length)}${S('Joined in period',joined.reduce((a,b)=>a+b,0))}${S('Deregistered in period',left.reduce((a,b)=>a+b,0))}</div></div>
+  <div class="card"><h2>Money received each month</h2>${anaBars(L,CN.map((n,i)=>({n,c:ANA_COL[i],v:cs[i]})))}</div>
+  <div class="card"><h2>Share of monthly dues that were paid</h2><p class="muted">Per month: how much of the contributions due that month has been paid so far.</p>${anaBars(L,[{n:'Paid %',c:ANA_COL[0],v:M.map((_,i)=>due[i]?Math.round(paid[i]/due[i]*100):0)}],v=>Math.round(v)+'%')}</div>
+  <div class="card"><h2>Income compared with expenses</h2><p class="muted">Income here is contributions and other income, without welfare case money (that is held for the case). Net for the period: <b>${net<0?'−':''}${money(Math.abs(net))}</b>.</p>${anaBars(L,[{n:'Income',c:ANA_COL[0],v:cin},{n:'Expenses',c:ANA_COL[2],v:ex}])}</div>
+  <div class="card"><h2>Members joining and leaving</h2>${anaBars(L,[{n:'Joined',c:ANA_COL[0],v:joined},{n:'Deregistered',c:ANA_COL[2],v:left}],v=>cnr(Math.round(v)))}</div>
+  <div class="grid2"><div class="card"><h2>How members are paying</h2>${anaHBars(Object.entries(method).sort((a,b)=>b[1]-a[1]).map(([n,v])=>({n,v})))}</div>
+  <div class="card"><h2>Active members by position</h2>${anaHBars(band,v=>cnr(v)+' members')}</div></div>
+  <div class="card"><h2>Welfare cases in this period</h2><p class="muted">Collected compared with what was paid out.</p>${cList.length?`<div class="scroll"><table><thead><tr><th>Case</th><th>Status</th><th class="n">Collected</th><th class="n">Paid out</th><th class="n">Balance</th></tr></thead><tbody>${cList.map(c=>`<tr><td style="white-space:normal">${esc(c.title)} (${esc(c.beneficiary_name)})</td><td>${esc(c.status)}</td><td class="n">${money(c.collected)}</td><td class="n">${money(c.disbursed)}</td><td class="n">${money(c.balance)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No welfare case started in this period.</p>'}</div>`;
+  $('f-an').onsubmit=e=>{e.preventDefault();anaBusy=false;anaTab()};
+  }catch(e){say(e.message||'Could not load analytics.',true);box.innerHTML=''}finally{anaBusy=false}}
+
+/* ---------- Security helpers: login throttle, file checks, input limits ---------- */
+function secLoginGate(){try{const o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.until&&Date.now()<o.until){const m=Math.ceil((o.until-Date.now())/60000);throw new Error('Too many failed log in attempts. Please wait '+m+' minute'+(m===1?'':'s')+' and try again.')}}catch(e){if(/Too many/.test(e.message))throw e}}
+function secLoginFail(){try{const n=Date.now(),o=JSON.parse(localStorage.getItem('kw_lg')||'{}'),f=(o.f||[]).filter(t=>n-t<900000);f.push(n);localStorage.setItem('kw_lg',JSON.stringify({f,until:f.length>=5?n+300000:0}))}catch(e){}}
+function secLoginOk(){try{localStorage.removeItem('kw_lg')}catch(e){}}
+const SEC_TYPES={proof:{ext:['jpg','jpeg','png','webp','pdf'],mb:5},image:{ext:['jpg','jpeg','png','webp'],mb:5},doc:{ext:['pdf','doc','docx','xls','xlsx','png','jpg','jpeg','txt'],mb:10},sig:{ext:['png'],mb:1}};
+async function secCheckFile(f,kind){
+  const t=SEC_TYPES[kind];if(!f)throw new Error('Choose a file.');
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  if(f.name.length>150)throw new Error('The file name is too long. Rename the file and try again.');
+  if(/\.(exe|js|html?|php|sh|bat|cmd|msi|svg|jar|com|scr)(\.|$)/i.test(f.name))throw new Error('This type of file is not allowed.');
+  if(!t.ext.includes(ext))throw new Error('This file type is not allowed. Allowed: '+t.ext.join(', ').toUpperCase()+'.');
+  if(f.size>t.mb*1048576)throw new Error('The file is larger than '+t.mb+' MB.');
+  if(f.size<1)throw new Error('The file is empty.');
+  const b=new Uint8Array(await f.slice(0,12).arrayBuffer()),h=Array.from(b).map(x=>x.toString(16).padStart(2,'0')).join(''),asc=String.fromCharCode(...b);
+  const ok=ext==='png'?h.startsWith('89504e47'):(ext==='jpg'||ext==='jpeg')?h.startsWith('ffd8ff'):ext==='pdf'?asc.startsWith('%PDF'):ext==='webp'?(asc.startsWith('RIFF')&&asc.slice(8,12)==='WEBP'):(ext==='docx'||ext==='xlsx')?h.startsWith('504b'):(ext==='doc'||ext==='xls')?h.startsWith('d0cf11e0'):true;
+  if(!ok)throw new Error('The file does not match its type. Please choose the original file.')}
+function secInputs(){document.querySelectorAll('input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel]').forEach(i=>{if(!i.maxLength||i.maxLength<0)i.maxLength=200});
+  document.querySelectorAll('textarea').forEach(i=>{if(!i.maxLength||i.maxLength<0)i.maxLength=3000});
+  document.querySelectorAll('input[type=number]').forEach(i=>{if(!i.max)i.max='100000000'})}
+secInputs();{let tm;new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(secInputs,300)}).observe(document.body,{childList:true,subtree:true})}
 </script>
 </body>
 </html>

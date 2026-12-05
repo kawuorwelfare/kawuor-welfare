@@ -78,7 +78,7 @@ function parseMsg(t){const s=String(t||'');let code=null,m=s.match(/\b([A-Z][A-Z
  let amount=null;m=s.match(/(?:ksh?s?|kes)\.?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i);if(m)amount=Number(m[1].replace(/,/g,''));return{code,amount}}
 const KL={monthly:'Monthly',registration:'Registration',special:'Welfare case',reinstatement:'Reinstatement',reregistration:'Re-registration'};
 let uid=null,members=[],cases=[];
-$('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error)throw error})};
+$('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{secLoginGate();const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error){secLoginFail();throw error}secLoginOk()})};
 $('logout').onclick=()=>db.auth.signOut();
 db.auth.onAuthStateChange((ev,s)=>{if(s&&s.user){if(s.user.id!==uid){uid=s.user.id;setTimeout(start,0)}}else{uid=null;$('app').hidden=true;$('logout').hidden=true;$('f-login').hidden=false}});
 db.auth.getSession().then(({data})=>{if(!data.session)$('f-login').hidden=false});
@@ -141,6 +141,27 @@ $('f-po').onsubmit=e=>{e.preventDefault();run(async()=>{
   const btn=$('p-save');btn.disabled=true;try{
     for(const l of lines){const r=await db.rpc('clerk_record_payout',{p_case_id:$('p-case').value,p_kind:l.kind,p_description:l.description,p_amount:l.amount,p_paid_on:$('p-date').value,p_method:meth,p_reference:meth==='cash'?null:ref||null,p_message_text:meth==='cash'?null:msg||null});if(r.error)throw r.error}
     say('Saved. It will count once the administrator approves it.');$('p-lines').innerHTML='';addP();$('p-ben').value='';$('p-ref').value='';$('p-msg').value='';await mineP()}finally{btn.disabled=false}})};
+
+/* ---------- Security helpers: login throttle, file checks, input limits ---------- */
+function secLoginGate(){try{const o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.until&&Date.now()<o.until){const m=Math.ceil((o.until-Date.now())/60000);throw new Error('Too many failed log in attempts. Please wait '+m+' minute'+(m===1?'':'s')+' and try again.')}}catch(e){if(/Too many/.test(e.message))throw e}}
+function secLoginFail(){try{const n=Date.now(),o=JSON.parse(localStorage.getItem('kw_lg')||'{}'),f=(o.f||[]).filter(t=>n-t<900000);f.push(n);localStorage.setItem('kw_lg',JSON.stringify({f,until:f.length>=5?n+300000:0}))}catch(e){}}
+function secLoginOk(){try{localStorage.removeItem('kw_lg')}catch(e){}}
+const SEC_TYPES={proof:{ext:['jpg','jpeg','png','webp','pdf'],mb:5},image:{ext:['jpg','jpeg','png','webp'],mb:5},doc:{ext:['pdf','doc','docx','xls','xlsx','png','jpg','jpeg','txt'],mb:10},sig:{ext:['png'],mb:1}};
+async function secCheckFile(f,kind){
+  const t=SEC_TYPES[kind];if(!f)throw new Error('Choose a file.');
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  if(f.name.length>150)throw new Error('The file name is too long. Rename the file and try again.');
+  if(/\.(exe|js|html?|php|sh|bat|cmd|msi|svg|jar|com|scr)(\.|$)/i.test(f.name))throw new Error('This type of file is not allowed.');
+  if(!t.ext.includes(ext))throw new Error('This file type is not allowed. Allowed: '+t.ext.join(', ').toUpperCase()+'.');
+  if(f.size>t.mb*1048576)throw new Error('The file is larger than '+t.mb+' MB.');
+  if(f.size<1)throw new Error('The file is empty.');
+  const b=new Uint8Array(await f.slice(0,12).arrayBuffer()),h=Array.from(b).map(x=>x.toString(16).padStart(2,'0')).join(''),asc=String.fromCharCode(...b);
+  const ok=ext==='png'?h.startsWith('89504e47'):(ext==='jpg'||ext==='jpeg')?h.startsWith('ffd8ff'):ext==='pdf'?asc.startsWith('%PDF'):ext==='webp'?(asc.startsWith('RIFF')&&asc.slice(8,12)==='WEBP'):(ext==='docx'||ext==='xlsx')?h.startsWith('504b'):(ext==='doc'||ext==='xls')?h.startsWith('d0cf11e0'):true;
+  if(!ok)throw new Error('The file does not match its type. Please choose the original file.')}
+function secInputs(){document.querySelectorAll('input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel]').forEach(i=>{if(!i.maxLength||i.maxLength<0)i.maxLength=200});
+  document.querySelectorAll('textarea').forEach(i=>{if(!i.maxLength||i.maxLength<0)i.maxLength=3000});
+  document.querySelectorAll('input[type=number]').forEach(i=>{if(!i.max)i.max='100000000'})}
+secInputs();{let tm;new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(secInputs,300)}).observe(document.body,{childList:true,subtree:true})}
 </script>
 </body>
 </html>
