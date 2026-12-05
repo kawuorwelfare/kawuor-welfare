@@ -17,8 +17,10 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 #msg{position:fixed;top:.8rem;left:50%;transform:translateX(-50%);z-index:9;width:min(92vw,40rem);padding:.8rem 1rem;border-radius:.5rem;font-weight:600;border:1px solid var(--line);background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.2)}
 #msg.bad{color:var(--bad);border-color:var(--bad)}#msg.ok{color:var(--ok);border-color:var(--ok)}.st-pending{color:var(--warn)}.st-approved{color:var(--ok)}.st-rejected{color:var(--bad)}
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,620;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
 </head>
-<body>
+<body class="app">
 <div id="msg" hidden role="status"></div>
 <header><div class="wrap"><h1>Treasurer: record payments</h1><button id="logout" class="ghost" hidden>Log out</button></div></header>
 <main class="wrap">
@@ -42,6 +44,13 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <div id="c-extra"><label for="c-msg">Paste the M-Pesa message</label><textarea id="c-msg" rows="3"></textarea><span id="c-read" class="muted"></span>
 <label for="c-ref">Transaction code</label><input id="c-ref" autocapitalize="characters"></div>
 <button type="submit" id="c-save">Save contribution</button></form>
+<form id="f-sh" class="card"><h2>Shared payment</h2><p class="muted">One payment (one M-Pesa message or one cash amount) that covers several members. Add a line for each member. The lines must add up to the amount paid. The administrator approves it and shares it out.</p>
+<label for="sh-d">Date paid</label><input id="sh-d" type="date" required>
+<label for="sh-m">Paid by</label><select id="sh-m"><option>M-Pesa</option><option>Cash</option></select>
+<div id="sh-x"><label for="sh-p">Paste the M-Pesa message</label><textarea id="sh-p" rows="3"></textarea><span id="sh-r" class="muted"></span>
+<label for="sh-c">Transaction code</label><input id="sh-c" autocapitalize="characters"></div>
+<div id="sh-l"></div><p><button type="button" class="ghost" id="sh-add">+ Add another member</button></p><p id="sh-t"></p>
+<button type="submit" id="sh-save">Save shared payment</button></form>
 <form id="f-it" class="card"><h2>Items given (not money)</h2><p class="muted">For things like clothes, shoes or a coffin. The administrator approves each one.</p>
 <label for="i-case">Welfare case</label><select id="i-case" required></select>
 <label style="font-weight:400;margin:0"><input type="checkbox" id="i-non" style="width:auto"> Not a member (friend or well-wisher)</label>
@@ -88,7 +97,7 @@ async function start(){await run(async()=>{
   if(!ok.data){$('app').hidden=true;say('This page is only for the treasurer. Your account does not have that role.',true);return}
   const[c,m,ca]=await Promise.all([db.rpc('clerk_cases'),db.rpc('clerk_members_all'),db.rpc('clerk_cases_all')]);if(c.error)throw c.error;if(m.error)throw m.error;
   members=m.data||[];cases=c.data||[];$('c-cases').innerHTML=cases.map((x,i)=>`<label style="display:block;font-weight:400;border:1px solid var(--line);border-radius:.5rem;padding:.5rem .7rem;margin:.3rem 0"><input type="radio" name="c-case" value="${esc(x.id)}" style="width:auto"${i?'':' checked'}> <b>${esc(x.title)}</b><br><span class="muted">For ${esc(x.beneficiary_name)} · ${fdate(x.case_date)}</span></label>`).join('')||'<p class="muted">No welfare case is open.</p>';
-  $('i-case').innerHTML=cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';$('c-year').value=new Date().getFullYear();$('p-case').innerHTML=(ca.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case yet</option>';$('p-date').value=today();$('p-date').max=today();if(!$('p-lines').children.length)addP();$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI();await mineP()})}
+  $('i-case').innerHTML=cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';$('c-year').value=new Date().getFullYear();shDraw();$('p-case').innerHTML=(ca.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case yet</option>';$('p-date').value=today();$('p-date').max=today();if(!$('p-lines').children.length)addP();$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI();await mineP()})}
 const memOpts=()=>'<option value="">Choose member</option>'+[...members].sort((x,y)=>x.full_name.localeCompare(y.full_name)).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} (${esc(x.number)})${x.status==='active'?'':' - '+esc(x.status)}</option>`).join('');
 function filter(){$('c-who').innerHTML=memOpts()}
 function sync(){const k=$('c-kind').value;if($('c-non').checked&&k!=='special')$('c-kind').value=k;const non=$('c-non').checked&&$('c-kind').value==='special',cash=$('c-meth').value==='Cash';$('c-casew').hidden=$('c-kind').value!=='special';$('c-yw').hidden=$('c-kind').value!=='monthly';$('c-non').parentElement.hidden=$('c-kind').value!=='special';if($('c-kind').value!=='special')$('c-non').checked=false;$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
@@ -141,6 +150,33 @@ $('f-po').onsubmit=e=>{e.preventDefault();run(async()=>{
   const btn=$('p-save');btn.disabled=true;try{
     for(const l of lines){const r=await db.rpc('clerk_record_payout',{p_case_id:$('p-case').value,p_kind:l.kind,p_description:l.description,p_amount:l.amount,p_paid_on:$('p-date').value,p_method:meth,p_reference:meth==='cash'?null:ref||null,p_message_text:meth==='cash'?null:msg||null});if(r.error)throw r.error}
     say('Saved. It will count once the administrator approves it.');$('p-lines').innerHTML='';addP();$('p-ben').value='';$('p-ref').value='';$('p-msg').value='';await mineP()}finally{btn.disabled=false}})};
+
+
+let SH=[];
+function shNew(){return{m:'',k:'monthly',y:new Date().getFullYear(),c:'',a:''}}
+function shTot(){const sum=SH.reduce((t,l)=>t+(+l.a||0),0),pm=parseMsg($('sh-p').value),cash=$('sh-m').value==='Cash';$('sh-t').innerHTML=`<b>Lines add up to KSh ${money(sum)}</b>${!cash&&pm.amount?` · the message shows KSh ${money(pm.amount)} ${pm.amount===sum?'✓':'(these must match)'}`:''}`}
+function shDraw(){const co='<option value="">Other contribution (no case)</option>'+cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('');
+  $('sh-l').innerHTML=SH.map((l,i)=>`<div style="border-top:1px solid var(--line);margin-top:.6rem;padding-top:.3rem"><label>Member</label><select data-f="m" data-i="${i}">${memOpts()}</select>
+  <label>For</label><select data-f="k" data-i="${i}"><option value="monthly">Monthly contribution</option><option value="registration">Registration fee</option><option value="special">Welfare case or other</option></select>
+  <div data-yr="${i}"${l.k==='monthly'?'':' hidden'}><label>Year</label><input data-f="y" data-i="${i}" type="number" min="2000" max="2100"></div>
+  <div data-cs="${i}"${l.k==='special'?'':' hidden'}><label>Welfare case</label><select data-f="c" data-i="${i}">${co}</select></div>
+  <label>Amount (KSh)</label><input data-f="a" data-i="${i}" type="number" min="1" step="1" inputmode="numeric">
+  <p><button type="button" class="ghost" data-rm="${i}">Remove this line</button></p></div>`).join('');
+  document.querySelectorAll('#sh-l [data-f]').forEach(el=>{el.value=SH[el.dataset.i][el.dataset.f]??'';el.oninput=el.onchange=()=>{const i=+el.dataset.i;SH[i][el.dataset.f]=el.value;if(el.dataset.f==='k'){document.querySelector(`[data-yr="${i}"]`).hidden=el.value!=='monthly';document.querySelector(`[data-cs="${i}"]`).hidden=el.value!=='special'}shTot()}});
+  document.querySelectorAll('#sh-l [data-rm]').forEach(b=>b.onclick=()=>{if(SH.length<=2){say('A shared payment needs at least two lines.',true);return}SH.splice(+b.dataset.rm,1);shDraw()});shTot()}
+function shSync(){const cash=$('sh-m').value==='Cash';$('sh-x').hidden=cash;const p=parseMsg($('sh-p').value);$('sh-r').textContent=cash||!$('sh-p').value.trim()?'':p.code&&p.amount?`Found: code ${p.code}, amount KSh ${money(p.amount)}`:'Could not read the code and amount. Check the message or type the code.';shTot()}
+$('sh-m').onchange=shSync;$('sh-p').oninput=shSync;$('sh-add').onclick=()=>{if(SH.length>=20){say('At most 20 members in one shared payment.',true);return}SH.push(shNew());shDraw()};
+$('sh-d').value=today();$('sh-d').max=today();SH=[shNew(),shNew()];
+$('f-sh').onsubmit=e=>{e.preventDefault();run(async()=>{
+  const cash=$('sh-m').value==='Cash',msg=$('sh-p').value.trim(),pm=parseMsg(msg);let code=null;
+  if(!cash){if(!msg)throw new Error('Paste the M-Pesa message.');code=pm.code||$('sh-c').value.trim();if(!code)throw new Error('Could not find the transaction code. Type it in the code box.')}
+  if(SH.some(l=>!l.m||!(+l.a>0)))throw new Error('Choose a member and enter an amount on every line.');
+  if(SH.some(l=>l.k==='monthly'&&!l.y))throw new Error('Enter the year on each monthly line.');
+  const sum=SH.reduce((t,l)=>t+(+l.a||0),0);if(!confirm(`Record a shared payment of KSh ${money(sum)} between ${SH.length} members?`))return;
+  const btn=$('sh-save');btn.disabled=true;try{
+    const r=await db.rpc('clerk_shared_payment',{p_method:$('sh-m').value,p_reference:code,p_message_text:cash?null:msg,p_paid_on:$('sh-d').value,p_lines:SH.map(l=>({member_id:l.m,kind:l.k,amount:+l.a,year:l.k==='monthly'?+l.y:null,case_id:l.k==='special'&&l.c?l.c:null}))});
+    if(r.error)throw r.error;
+    say('Saved. It will count once the administrator approves it and shares it out.');$('sh-p').value='';$('sh-c').value='';SH=[shNew(),shNew()];shDraw();shSync();await mine()}finally{btn.disabled=false}})};
 
 /* ---------- Security helpers: login throttle, file checks, input limits ---------- */
 function secLoginGate(){try{const o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.until&&Date.now()<o.until){const m=Math.ceil((o.until-Date.now())/60000);throw new Error('Too many failed log in attempts. Please wait '+m+' minute'+(m===1?'':'s')+' and try again.')}}catch(e){if(/Too many/.test(e.message))throw e}}
