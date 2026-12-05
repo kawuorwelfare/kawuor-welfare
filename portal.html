@@ -94,6 +94,7 @@ button:hover,a.btn:hover{filter:brightness(1.12)}
   <div class="tabs" role="tablist">
     <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
     <button role="tab" data-tab="payments" aria-selected="false">Payments</button>
+    <button role="tab" data-tab="stats" aria-selected="false">Group summary</button>
     <button role="tab" data-tab="cases" aria-selected="false">Welfare cases</button>
     <button role="tab" data-tab="docs" aria-selected="false">Documents</button>
     <button role="tab" data-tab="officials" aria-selected="false">Officials</button>
@@ -102,6 +103,7 @@ button:hover,a.btn:hover{filter:brightness(1.12)}
   </div>
   <div id="p-overview"></div>
   <div id="p-payments" hidden></div>
+  <div id="p-stats" hidden></div>
   <div id="p-cases" hidden></div>
   <div id="p-docs" hidden></div>
   <div id="p-officials" hidden></div>
@@ -140,7 +142,7 @@ function showAuth(v){for(const k of ['login','register','forgot','reset'])$('f-'
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{say('');showAuth(b.dataset.go)});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of ['overview','payments','cases','docs','officials','help','account'])$('p-'+t).hidden=t!==b.dataset.tab});
+  for(const t of ['overview','payments','stats','cases','docs','officials','help','account'])$('p-'+t).hidden=t!==b.dataset.tab;if(b.dataset.tab==='stats')anaTab()});
 
 $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{
   let who=$('l-email').value.trim();if(!who)throw new Error('Enter your email or your National ID number.');
@@ -506,6 +508,43 @@ function secInputs(){document.querySelectorAll('input:not([type]),input[type=tex
   document.querySelectorAll('textarea').forEach(i=>{if(!i.maxLength||i.maxLength<0)i.maxLength=3000});
   document.querySelectorAll('input[type=number]').forEach(i=>{if(!i.max)i.max='100000000'})}
 secInputs();{let tm;new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(secInputs,300)}).observe(document.body,{childList:true,subtree:true})}
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const ANA_COL=['#2a9d8f','#e9c46a','#e76f51','#5b7db1','#8ab17d'];
+function anaMonths(a,b){const out=[];let [y,m]=a.split('-').map(Number);const [y2,m2]=b.split('-').map(Number);while(y<y2||(y===y2&&m<=m2)){out.push(y+'-'+String(m).padStart(2,'0'));m++;if(m>12){m=1;y++}}return out}
+const anaLab=k=>MON[+k.slice(5,7)-1]+' '+k.slice(2,4);
+function anaNice(mx){if(mx<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(mx))),n=mx/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p}
+function anaBars(labels,series,fmt){
+  const W=680,H=230,L=52,R=8,T=10,B=30,n=labels.length,tot=labels.map((_,i)=>series.reduce((a,s)=>a+(s.v[i]||0),0)),mx=anaNice(Math.max(...tot,1)),pw=W-L-R,bw=Math.max(4,pw/n*0.66);
+  let g='';for(let i=0;i<=4;i++){const v=mx*i/4,y=T+(H-T-B)*(1-i/4);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="10" fill="var(--muted)">${fmt?fmt(v):Math.round(v).toLocaleString('en-KE')}</text>`}
+  const step=Math.ceil(n/12);
+  labels.forEach((lb,i)=>{const x=L+pw/n*i+(pw/n-bw)/2;let y=H-B;series.forEach((s,k)=>{const h=(s.v[i]||0)/mx*(H-T-B);if(h>0){y-=h;g+=`<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${s.c}"><title>${esc(lb)} · ${esc(s.n)}: ${fmt?fmt(s.v[i]):money(s.v[i])}</title></rect>`}});
+    if(i%step===0)g+=`<text x="${x+bw/2}" y="${H-10}" text-anchor="middle" font-size="10" fill="var(--muted)">${esc(lb)}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Bar chart">${g}</svg>`+(series.length>1?`<p class="muted" style="margin:.2rem 0 0">${series.map(s=>`<span style="display:inline-block;width:.7rem;height:.7rem;background:${s.c};border-radius:2px;margin-right:.3rem;vertical-align:middle"></span>${esc(s.n)}`).join(' &nbsp; ')}</p>`:'')}
+function anaHBars(rows,fmt){const mx=Math.max(...rows.map(r=>r.v),1);return rows.map(r=>`<div style="display:flex;align-items:center;gap:.5rem;margin:.25rem 0"><div style="flex:0 0 38%;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.n)}">${esc(r.n)}</div><div style="flex:1;background:var(--line);border-radius:4px;height:1rem"><div style="width:${Math.max(r.v/mx*100,r.v>0?1:0)}%;background:${r.c||'var(--brand)'};height:100%;border-radius:4px"></div></div><div style="flex:0 0 5.5rem;text-align:right;font-size:.9rem">${fmt?fmt(r.v):money(r.v)}</div></div>`).join('')||'<p class="muted">Nothing to show.</p>'}
+
+let anaB=false;
+async function anaTab(){
+  if(anaB)return;anaB=true;const box=$('p-stats');
+  try{
+  const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'),pv=new Date(now.getFullYear(),now.getMonth()-11,1),
+    f0=($('an-f')&&$('an-f').value)||(pv.getFullYear()+'-'+String(pv.getMonth()+1).padStart(2,'0')),f1=($('an-t')&&$('an-t').value)||cur;
+  if(f0>f1)throw new Error('The start month must be before the end month.');
+  box.innerHTML='<div class="card"><p class="muted">Loading…</p></div>';
+  const r=await db.rpc('member_analytics',{p_from:f0+'-01',p_to:f1+'-01'});if(r.error)throw r.error;
+  const d=r.data,M=d.months.map(x=>x.m),L=M.map(anaLab),col=k=>d.months.map(x=>Number(x[k])),
+    dueT=col('due').reduce((a,b)=>a+b,0),paidT=col('paid').reduce((a,b)=>a+b,0),rate=dueT?Math.round(paidT/dueT*1000)/10:0,
+    tot=d.months.reduce((a,x)=>a+Number(x.monthly)+Number(x.case_money)+Number(x.other),0),mine=col('mine').reduce((a,b)=>a+b,0);
+  const S=(l,v,s)=>`<div class="stat"><small>${l}</small><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`;
+  box.innerHTML=`<div class="card"><h2>Group summary</h2><p class="muted">How the group is doing as a whole. These are group totals only. No member's name or personal figures are shown.</p>
+   <form id="f-an" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end"><div><label for="an-f">From month</label><input id="an-f" type="month" value="${f0}" max="${cur}"></div><div><label for="an-t">To month</label><input id="an-t" type="month" value="${f1}" max="${cur}"></div><button type="submit">Show</button></form></div>
+  <div class="card"><div class="stats">${S('Money received by the group',money(tot))}${S('Monthly dues paid',rate+'%','of what was due')}${S('Active members',d.active)}${S('Joined in period',col('joined').reduce((a,b)=>a+b,0))}${S('You contributed',money(mine),'in this period')}</div></div>
+  <div class="card"><h2>Money received each month</h2>${anaBars(L,[{n:'Monthly contributions',c:ANA_COL[0],v:col('monthly')},{n:'Welfare case money',c:ANA_COL[3],v:col('case_money')},{n:'Registration and other',c:ANA_COL[1],v:col('other')}])}</div>
+  <div class="card"><h2>Share of monthly dues that were paid</h2>${anaBars(L,[{n:'Paid %',c:ANA_COL[0],v:d.months.map(x=>Number(x.due)?Math.round(Number(x.paid)/Number(x.due)*100):0)}],v=>Math.round(v)+'%')}</div>
+  <div class="card"><h2>Your own contributions each month</h2>${anaBars(L,[{n:'You paid',c:ANA_COL[0],v:col('mine')}])}</div>
+  <div class="card"><h2>Members joining and leaving</h2>${anaBars(L,[{n:'Joined',c:ANA_COL[0],v:col('joined')},{n:'Left',c:ANA_COL[2],v:col('left')}],v=>Math.round(v).toLocaleString('en-KE'))}</div>
+  <div class="card"><h2>Welfare cases in this period</h2>${d.cases.length?`<div class="scroll"><table><thead><tr><th>Case</th><th>Status</th><th class="n">Collected</th><th class="n">Paid out</th></tr></thead><tbody>${d.cases.map(c=>`<tr><td style="white-space:normal">${esc(c.title)} (${esc(c.beneficiary)})</td><td>${esc(c.status)}</td><td class="n">${money(c.collected)}</td><td class="n">${money(c.disbursed)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No welfare case started in this period.</p>'}</div>`;
+  $('f-an').onsubmit=e=>{e.preventDefault();anaB=false;anaTab()};
+  }catch(e){say(e.message||'Could not load.',true);box.innerHTML=''}finally{anaB=false}}
 </script>
 </body>
 </html>
