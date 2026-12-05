@@ -392,6 +392,9 @@ async function payoutsUI(cases){
   sumForm();
   box.querySelectorAll('[data-pod]').forEach(b=>b.insertAdjacentHTML('beforebegin',`<button type="button" class="sm ghost" data-poe="${esc(b.dataset.pod)}">Edit</button> `));
   box.querySelectorAll('[data-poe]').forEach(b=>b.onclick=()=>{editPo=b.dataset.poe;payoutsUI(cases).then(()=>$('f-po').scrollIntoView())});
+  {const pp=await db.rpc('admin_clerk_payouts'),pl2=pp.error?[]:(pp.data||[]);
+   if(pl2.length){box.insertAdjacentHTML('afterbegin',`<div class="card"><h2>How case money was used: entered by the treasurer, waiting for approval</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Case</th><th>What</th><th class="n">KSh</th><th>Paid by</th><th></th></tr></thead><tbody>${pl2.map(i=>`<tr><td>${fdate(i.paid_on)}</td><td style="white-space:normal">${esc(i.beneficiary_name)}</td><td style="white-space:normal">${i.kind==='beneficiary'?'Sent to the beneficiary':esc(i.description)}</td><td class="n">${money(i.amount)}</td><td>${i.method==='mpesa'?'M-Pesa '+esc(i.reference||''):'Cash'}</td><td><button type="button" class="sm" data-cpa="${i.id}">Approve</button> <button type="button" class="sm danger" data-cpr="${i.id}">Reject</button></td></tr>`).join('')}</tbody></table></div></div>`);
+    box.querySelectorAll('[data-cpa],[data-cpr]').forEach(b=>b.onclick=()=>run(async()=>{const ok=!!b.dataset.cpa;await rpc('admin_clerk_payout_decide',{p_id:b.dataset.cpa||b.dataset.cpr,p_approve:ok});say(ok?'Entry approved and added to the case accounts.':'Entry rejected.');await casesTab()}))}}
   $('po-c').onchange=()=>{poCase=$('po-c').value;editPo=null;payoutsUI(cases)};
   $('po-bal').onclick=()=>{const left=bal+(ep?Number(ep.amount):0)-sumForm()+(+$('po-ben').value||0);if(left>0){$('po-ben').value=Math.round(left*100)/100;sumForm()}else say('There is no balance left for this case.')};
   $('po-print').onclick=()=>{goTab('rep');$('rt').value='caseacct';$('rt').onchange();$('rcase').value=poCase;$('f-rep').requestSubmit()};
@@ -1166,7 +1169,7 @@ async function clkTab(){
   const r=await db.rpc('admin_clerks');
   if(r.error){$('p-clk').innerHTML=`<div class="card"><h2>Treasurer</h2><p class="muted">Run E-clerk.sql and F-clerk-admin.sql in Supabase first, then reload. (${esc(r.error.message)})</p></div>`;return}
   const list=r.data||[],x=editClk||{},link=location.origin+location.pathname.replace(/[^/]*$/,'')+'clerk.html';
-  $('p-clk').innerHTML=`<div class="card"><h2>Treasurer</h2><p>The treasurer can record any payment (monthly, registration, welfare case, reinstatement, re-registration) and items given. Everything stays pending until you approve it in Payments. Run L-treasurer-all-payments.sql in Supabase for this.</p>
+  $('p-clk').innerHTML=`<div class="card"><h2>Treasurer</h2><p>The treasurer can record any payment (monthly, registration, welfare case, reinstatement, re-registration) and items given. Everything stays pending until you approve it in Payments. Run L-treasurer-all-payments.sql and M-treasurer-accountability.sql in Supabase for this. The treasurer can also record how case money was used; you approve those in the Welfare cases tab.</p>
    <p>Treasurer page: <a href="clerk.html" target="_blank" rel="noopener">${esc(link)}</a> <button type="button" class="sm ghost" id="clk-copy">Copy link</button></p></div>
    <div class="card"><h2>${x.user_id?'Edit treasurer':'Add the treasurer'}</h2><form id="f-clk"><div class="grid2">
    <div><label for="clk-n">Full name</label><input id="clk-n" value="${esc(x.full_name)}" required></div>

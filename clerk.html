@@ -50,6 +50,15 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <label for="i-date">Date given</label><input id="i-date" type="date" required>
 <label>Items</label><div id="i-lines"></div><p><button type="button" id="i-add" class="ghost">+ Add another item</button></p>
 <button type="submit" id="i-save">Save items</button></form>
+<form id="f-po" class="card"><h2>How case money was used</h2><p class="muted">Record what was spent from the money collected for a case, or what was sent to the beneficiary. The administrator approves each entry.</p>
+<label for="p-case">Welfare case</label><select id="p-case" required></select>
+<label for="p-date">Date</label><input id="p-date" type="date" required>
+<label>Expenses (what the money was spent on)</label><div id="p-lines"></div><p><button type="button" id="p-add" class="ghost">+ Add another expense</button></p>
+<label for="p-ben">Money sent to the beneficiary (KSh, if any)</label><input id="p-ben" type="number" min="0" step="1" inputmode="numeric">
+<label for="p-meth">Paid by</label><select id="p-meth"><option value="mpesa">M-Pesa</option><option value="cash">Cash</option></select>
+<div id="p-extra"><label for="p-ref">M-Pesa code</label><input id="p-ref" autocapitalize="characters"><label for="p-msg">Or paste the M-Pesa message</label><textarea id="p-msg" rows="3"></textarea></div>
+<button type="submit" id="p-save">Save</button></form>
+<div class="card"><h2>My recent accounting entries</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Case</th><th>What</th><th class="n">KSh</th><th>Status</th></tr></thead><tbody id="mine-p"></tbody></table></div></div>
 <div class="card"><h2>My recent items</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>Item</th><th>Status</th></tr></thead><tbody id="mine-i"></tbody></table></div></div>
 <div class="card"><h2>My recent entries</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>For</th><th class="n">KSh</th><th>Status</th></tr></thead><tbody id="mine"></tbody></table></div></div>
 </div>
@@ -77,9 +86,9 @@ async function start(){await run(async()=>{
   $('f-login').hidden=true;$('logout').hidden=false;
   const ok=await db.rpc('is_clerk');if(ok.error)throw ok.error;
   if(!ok.data){$('app').hidden=true;say('This page is only for the treasurer. Your account does not have that role.',true);return}
-  const[c,m]=await Promise.all([db.rpc('clerk_cases'),db.rpc('clerk_members_all')]);if(c.error)throw c.error;if(m.error)throw m.error;
+  const[c,m,ca]=await Promise.all([db.rpc('clerk_cases'),db.rpc('clerk_members_all'),db.rpc('clerk_cases_all')]);if(c.error)throw c.error;if(m.error)throw m.error;
   members=m.data||[];cases=c.data||[];$('c-cases').innerHTML=cases.map((x,i)=>`<label style="display:block;font-weight:400;border:1px solid var(--line);border-radius:.5rem;padding:.5rem .7rem;margin:.3rem 0"><input type="radio" name="c-case" value="${esc(x.id)}" style="width:auto"${i?'':' checked'}> <b>${esc(x.title)}</b><br><span class="muted">For ${esc(x.beneficiary_name)} · ${fdate(x.case_date)}</span></label>`).join('')||'<p class="muted">No welfare case is open.</p>';
-  $('i-case').innerHTML=cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';$('c-year').value=new Date().getFullYear();$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI()})}
+  $('i-case').innerHTML=cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';$('c-year').value=new Date().getFullYear();$('p-case').innerHTML=(ca.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case yet</option>';$('p-date').value=today();$('p-date').max=today();if(!$('p-lines').children.length)addP();$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI();await mineP()})}
 const memOpts=()=>'<option value="">Choose member</option>'+[...members].sort((x,y)=>x.full_name.localeCompare(y.full_name)).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} (${esc(x.number)})${x.status==='active'?'':' - '+esc(x.status)}</option>`).join('');
 function filter(){$('c-who').innerHTML=memOpts()}
 function sync(){const k=$('c-kind').value;if($('c-non').checked&&k!=='special')$('c-kind').value=k;const non=$('c-non').checked&&$('c-kind').value==='special',cash=$('c-meth').value==='Cash';$('c-casew').hidden=$('c-kind').value!=='special';$('c-yw').hidden=$('c-kind').value!=='monthly';$('c-non').parentElement.hidden=$('c-kind').value!=='special';if($('c-kind').value!=='special')$('c-non').checked=false;$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
@@ -116,6 +125,22 @@ $('f-it').onsubmit=e=>{e.preventDefault();run(async()=>{
   const btn=$('i-save');btn.disabled=true;try{
     for(const it of items){const r=await db.rpc('clerk_record_item',{p_case_id:$('i-case').value,p_member_id:non?null:$('i-who').value,p_giver_name:non?$('i-name').value.trim():null,p_given_on:$('i-date').value,p_item:it});if(r.error)throw r.error}
     say('Saved. It will count once the administrator approves it.');$('i-lines').innerHTML='';addI();$('i-name').value='';fi();await mineI()}finally{btn.disabled=false}})};
+
+function addP(){const d=document.createElement('div');d.style.cssText='display:flex;gap:.4rem;margin-bottom:.4rem';d.innerHTML='<input class="p-d" placeholder="e.g. coffin, transport, food" style="flex:2"><input class="p-a" type="number" min="1" step="1" inputmode="numeric" placeholder="KSh" style="flex:1"><button type="button" class="ghost">Remove</button>';d.querySelector('button').onclick=()=>{if($('p-lines').children.length>1)d.remove();else{d.querySelector('.p-d').value='';d.querySelector('.p-a').value=''}};$('p-lines').append(d)}
+$('p-add').onclick=addP;$('p-meth').onchange=()=>{$('p-extra').hidden=$('p-meth').value==='cash'};
+async function mineP(){const r=await db.rpc('clerk_my_payouts');if(r.error){$('mine-p').innerHTML='<tr><td colspan="5" class="muted">Not ready yet.</td></tr>';return}
+  $('mine-p').innerHTML=(r.data||[]).map(x=>`<tr><td>${fdate(x.paid_on)}</td><td style="white-space:normal">${esc(x.case_title)}</td><td style="white-space:normal">${esc(x.what)}</td><td class="n">${money(x.amount)}</td><td class="st-${esc(x.status)}">${x.status==='pending'?'Waiting for approval':x.status==='approved'?'Approved':'Rejected'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}
+$('f-po').onsubmit=e=>{e.preventDefault();run(async()=>{
+  if(!$('p-case').value)throw new Error('Choose the welfare case.');
+  const lines=[];document.querySelectorAll('#p-lines > div').forEach(l=>{const d=l.querySelector('.p-d').value.trim(),v=+l.querySelector('.p-a').value;if(!d&&!v)return;if(!d||!(v>0))throw new Error('Each expense needs a name and an amount.');lines.push({kind:'funeral_expense',description:d,amount:v})});
+  const ben=+$('p-ben').value||0;if(ben<0)throw new Error('The amount cannot be negative.');if(ben)lines.push({kind:'beneficiary',description:null,amount:ben});
+  if(!lines.length)throw new Error('List at least one expense, or enter the money sent to the beneficiary.');
+  const meth=$('p-meth').value,ref=$('p-ref').value.trim(),msg=$('p-msg').value.trim();
+  if(meth==='mpesa'&&!ref&&!msg)throw new Error('For M-Pesa, enter the M-Pesa code or paste the message.');
+  if(!confirm(`Record ${lines.length} entr${lines.length===1?'y':'ies'}, KSh ${money(lines.reduce((t,l)=>t+l.amount,0))} in total?`))return;
+  const btn=$('p-save');btn.disabled=true;try{
+    for(const l of lines){const r=await db.rpc('clerk_record_payout',{p_case_id:$('p-case').value,p_kind:l.kind,p_description:l.description,p_amount:l.amount,p_paid_on:$('p-date').value,p_method:meth,p_reference:meth==='cash'?null:ref||null,p_message_text:meth==='cash'?null:msg||null});if(r.error)throw r.error}
+    say('Saved. It will count once the administrator approves it.');$('p-lines').innerHTML='';addP();$('p-ben').value='';$('p-ref').value='';$('p-msg').value='';await mineP()}finally{btn.disabled=false}})};
 </script>
 </body>
 </html>
