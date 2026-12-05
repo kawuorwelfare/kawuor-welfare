@@ -33,7 +33,7 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <div id="c-casew" hidden><label>Welfare case</label><div id="c-cases"></div></div>
 <label>Paid by</label>
 <label style="font-weight:400;margin:0"><input type="checkbox" id="c-non" style="width:auto"> Not a member (friend or well-wisher)</label>
-<div id="c-mem"><input id="c-find" placeholder="Type a name or number to search" autocomplete="off"><select id="c-who" size="5" style="margin-top:.3rem"></select></div>
+<div id="c-mem"><select id="c-who"></select></div>
 <div id="c-nonw" hidden><label for="c-name">Name of the well-wisher</label><input id="c-name"></div>
 <div id="c-yw"><label for="c-year">Contribution year</label><input id="c-year" type="number" min="2000" max="2100"></div>
 <label for="c-amt">Amount (KSh)</label><input id="c-amt" type="number" min="1" step="1" inputmode="numeric" required>
@@ -45,7 +45,7 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <form id="f-it" class="card"><h2>Items given (not money)</h2><p class="muted">For things like clothes, shoes or a coffin. The administrator approves each one.</p>
 <label for="i-case">Welfare case</label><select id="i-case" required></select>
 <label style="font-weight:400;margin:0"><input type="checkbox" id="i-non" style="width:auto"> Not a member (friend or well-wisher)</label>
-<div id="i-mem"><input id="i-find" placeholder="Type a name or number to search" autocomplete="off"><select id="i-who" size="5" style="margin-top:.3rem"></select></div>
+<div id="i-mem"><select id="i-who"></select></div>
 <div id="i-nonw" hidden><label for="i-name">Name of the giver</label><input id="i-name"></div>
 <label for="i-date">Date given</label><input id="i-date" type="date" required>
 <label>Items</label><div id="i-lines"></div><p><button type="button" id="i-add" class="ghost">+ Add another item</button></p>
@@ -80,10 +80,11 @@ async function start(){await run(async()=>{
   const[c,m]=await Promise.all([db.rpc('clerk_cases'),db.rpc('clerk_members_all')]);if(c.error)throw c.error;if(m.error)throw m.error;
   members=m.data||[];cases=c.data||[];$('c-cases').innerHTML=cases.map((x,i)=>`<label style="display:block;font-weight:400;border:1px solid var(--line);border-radius:.5rem;padding:.5rem .7rem;margin:.3rem 0"><input type="radio" name="c-case" value="${esc(x.id)}" style="width:auto"${i?'':' checked'}> <b>${esc(x.title)}</b><br><span class="muted">For ${esc(x.beneficiary_name)} · ${fdate(x.case_date)}</span></label>`).join('')||'<p class="muted">No welfare case is open.</p>';
   $('i-case').innerHTML=cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';$('c-year').value=new Date().getFullYear();$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI()})}
-function filter(){const q=$('c-find').value.trim().toLowerCase();$('c-who').innerHTML=members.filter(x=>!q||x.full_name.toLowerCase().includes(q)||String(x.number).toLowerCase().includes(q)).slice(0,60).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} · ${esc(x.number)}${x.status==='active'?'':' ('+esc(x.status)+')'}</option>`).join('');if($('c-who').options.length===1)$('c-who').selectedIndex=0}
+const memOpts=()=>'<option value="">Choose member</option>'+[...members].sort((x,y)=>x.full_name.localeCompare(y.full_name)).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} (${esc(x.number)})${x.status==='active'?'':' - '+esc(x.status)}</option>`).join('');
+function filter(){$('c-who').innerHTML=memOpts()}
 function sync(){const k=$('c-kind').value;if($('c-non').checked&&k!=='special')$('c-kind').value=k;const non=$('c-non').checked&&$('c-kind').value==='special',cash=$('c-meth').value==='Cash';$('c-casew').hidden=$('c-kind').value!=='special';$('c-yw').hidden=$('c-kind').value!=='monthly';$('c-non').parentElement.hidden=$('c-kind').value!=='special';if($('c-kind').value!=='special')$('c-non').checked=false;$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
   const p=parseMsg($('c-msg').value);$('c-read').textContent=cash||!$('c-msg').value.trim()?'':p.code&&p.amount?`Found: code ${p.code}, amount KSh ${money(p.amount)}`:'Could not read the code and amount. Check the message or type the code.'}
-$('c-find').oninput=filter;$('c-non').onchange=sync;$('c-kind').onchange=sync;$('c-meth').onchange=sync;
+$('c-non').onchange=sync;$('c-kind').onchange=sync;$('c-meth').onchange=sync;
 $('c-msg').oninput=()=>{sync();const p=parseMsg($('c-msg').value);if(p.code&&!$('c-ref').value)$('c-ref').value=p.code;if(p.amount&&!$('c-amt').value)$('c-amt').value=p.amount};
 async function mine(){const r=await db.rpc('clerk_my_entries');if(r.error)throw r.error;
   $('mine').innerHTML=(r.data||[]).map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${esc(x.who)}</td><td>${esc(KL[x.kind]||x.kind)}${x.case_title?': '+esc(x.case_title):''}</td><td class="n">${money(x.amount)}</td><td class="st-${esc(x.status)}">${x.status==='pending'?'Waiting for approval':x.status==='approved'?'Approved':'Rejected'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">Nothing recorded yet.</td></tr>'}
@@ -98,10 +99,10 @@ $('f-pay').onsubmit=e=>{e.preventDefault();run(async()=>{
   btn.disabled=true;try{
     const r=await db.rpc('clerk_record_payment',{p_member_id:non?null:$('c-who').value,p_kind:kind,p_amount:amt,p_paid_on:$('c-date').value,p_method:meth,p_reference:cash?null:$('c-ref').value.trim()||null,p_message_text:cash?null:$('c-msg').value.trim()||null,p_period_year:kind==='monthly'?+$('c-year').value:null,p_case_id:kind==='special'&&cs?cs.value:null,p_contributor_name:non?$('c-name').value.trim():null});
     if(r.error)throw r.error;
-    say('Saved. It will count once the administrator approves it.');$('c-amt').value='';$('c-msg').value='';$('c-ref').value='';$('c-name').value='';$('c-find').value='';filter();sync();await mine()}finally{btn.disabled=false}})};
-function fi(){const q=$('i-find').value.trim().toLowerCase();$('i-who').innerHTML=members.filter(x=>!q||x.full_name.toLowerCase().includes(q)||String(x.number).toLowerCase().includes(q)).slice(0,60).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} · ${esc(x.number)}</option>`).join('');if($('i-who').options.length===1)$('i-who').selectedIndex=0}
+    say('Saved. It will count once the administrator approves it.');$('c-amt').value='';$('c-msg').value='';$('c-ref').value='';$('c-name').value='';filter();sync();await mine()}finally{btn.disabled=false}})};
+function fi(){$('i-who').innerHTML=memOpts()}
 function addI(){const d=document.createElement('div');d.style.cssText='display:flex;gap:.4rem;margin-bottom:.4rem';d.innerHTML='<input class="i-t" placeholder="e.g. coffin, shoes, clothes" style="flex:1"><button type="button" class="ghost">Remove</button>';d.querySelector('button').onclick=()=>{if($('i-lines').children.length>1)d.remove();else d.querySelector('input').value=''};$('i-lines').appendChild(d)}
-$('i-find').oninput=fi;$('i-add').onclick=addI;$('i-non').onchange=()=>{$('i-mem').hidden=$('i-non').checked;$('i-nonw').hidden=!$('i-non').checked};
+$('i-add').onclick=addI;$('i-non').onchange=()=>{$('i-mem').hidden=$('i-non').checked;$('i-nonw').hidden=!$('i-non').checked};
 async function mineI(){const r=await db.rpc('clerk_my_items');if(r.error){$('mine-i').innerHTML='<tr><td colspan="4" class="muted">Not ready yet.</td></tr>';return}
   $('mine-i').innerHTML=(r.data||[]).map(x=>`<tr><td>${fdate(x.given_on)}</td><td>${esc(x.giver_name)}</td><td style="white-space:normal">${esc(x.item)}</td><td class="st-${esc(x.status)}">${x.status==='pending'?'Waiting for approval':x.status==='approved'?'Approved':'Rejected'}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing recorded yet.</td></tr>'}
 $('f-it').onsubmit=e=>{e.preventDefault();run(async()=>{
@@ -114,7 +115,7 @@ $('f-it').onsubmit=e=>{e.preventDefault();run(async()=>{
   if(!confirm(`Record ${items.length} item(s) from ${who}?`))return;
   const btn=$('i-save');btn.disabled=true;try{
     for(const it of items){const r=await db.rpc('clerk_record_item',{p_case_id:$('i-case').value,p_member_id:non?null:$('i-who').value,p_giver_name:non?$('i-name').value.trim():null,p_given_on:$('i-date').value,p_item:it});if(r.error)throw r.error}
-    say('Saved. It will count once the administrator approves it.');$('i-lines').innerHTML='';addI();$('i-name').value='';$('i-find').value='';fi();await mineI()}finally{btn.disabled=false}})};
+    say('Saved. It will count once the administrator approves it.');$('i-lines').innerHTML='';addI();$('i-name').value='';fi();await mineI()}finally{btn.disabled=false}})};
 </script>
 </body>
 </html>
