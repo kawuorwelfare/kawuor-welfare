@@ -186,7 +186,7 @@ async function start(){await run(async()=>{
   const{data:{user}}=await db.auth.getUser();if(!user){showAuth('login');return}
   uid=user.id;
   const ro=await db.from('user_roles').select('role').eq('user_id',uid).maybeSingle();
-  if(ro.data){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This is an administrator account, not a member account. Please use the administrator page (admin.html).',true);return}
+  if(ro.data){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This is an administrator account, not a member account. Please use the administrator page you were given.',true);return}
   const r=await db.from('members').select('*').eq('user_id',uid).single();if(r.error)throw r.error;me=r.data;
   if(me.removed_at){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This account has been closed. Please contact the group.',true);return}
   const l=await db.from('memberships').select('*').eq('member_id',me.id).order('created_at',{ascending:false});if(l.error)throw l.error;
@@ -490,8 +490,8 @@ async function officials(){
 if(!KAWUOR_CONFIG.url||KAWUOR_CONFIG.url.includes('YOUR-PROJECT'))say('Setup needed: add your Supabase URL and anon key to config.js.',true);
 
 /* ---------- Security helpers: login throttle, file checks, input limits ---------- */
-function secLoginGate(){try{const o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.until&&Date.now()<o.until){const m=Math.ceil((o.until-Date.now())/60000);throw new Error('Too many failed log in attempts. Please wait '+m+' minute'+(m===1?'':'s')+' and try again.')}}catch(e){if(/Too many/.test(e.message))throw e}}
-function secLoginFail(){try{const n=Date.now(),o=JSON.parse(localStorage.getItem('kw_lg')||'{}'),f=(o.f||[]).filter(t=>n-t<900000);f.push(n);localStorage.setItem('kw_lg',JSON.stringify({f,until:f.length>=5?n+300000:0}))}catch(e){}}
+function secLoginGate(){try{const o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.until&&Date.now()<o.until){const m=Math.ceil((o.until-Date.now())/60000);throw new Error('Too many wrong passwords. Please wait '+m+' minute'+(m===1?'':'s')+' and try again.')}}catch(e){if(/Too many/.test(e.message))throw e}}
+function secLoginFail(){try{const n=Date.now();let o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.last&&n-o.last>86400000){o={}}o.f=(o.f||0)+1;o.last=n;if(o.f>=4){o.lvl=(o.lvl||0)+1;o.f=0;o.until=n+Math.min(15*Math.pow(2,o.lvl-1),1440)*60000}localStorage.setItem('kw_lg',JSON.stringify(o))}catch(e){}}
 function secLoginOk(){try{localStorage.removeItem('kw_lg')}catch(e){}}
 const SEC_TYPES={proof:{ext:['jpg','jpeg','png','webp','pdf'],mb:5},image:{ext:['jpg','jpeg','png','webp'],mb:5},doc:{ext:['pdf','doc','docx','xls','xlsx','png','jpg','jpeg','txt'],mb:10},sig:{ext:['png'],mb:1}};
 async function secCheckFile(f,kind){
