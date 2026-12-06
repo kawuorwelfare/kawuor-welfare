@@ -27,19 +27,19 @@ body{min-height:100vh;
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 
 /* Typography: serif for headings, sans for everything you read or click */
-h1,h2,h3,.logo,.brand,.rhd .org{font-family:var(--font-display);font-optical-sizing:auto;letter-spacing:-.012em}
-h1{font-weight:650;line-height:1.08}
-h2{font-weight:620;line-height:1.2}
-h3{font-weight:600;line-height:1.25}
-h2.title{font-family:var(--font-display);font-weight:620}
-label,button,input,select,textarea,th,.tag,.tabs button,nav a,.btn{font-family:var(--font-body)}
-label{font-weight:600;font-size:.92rem}
-table,td,th,.stat b,.n,.money{font-variant-numeric:tabular-nums lining-nums}
+h1:not(.vdk-edge *),h2:not(.vdk-edge *),h3:not(.vdk-edge *),.logo,.brand,.rhd .org{font-family:var(--font-display);font-optical-sizing:auto;letter-spacing:-.012em}
+h1:not(.vdk-edge *){font-weight:650;line-height:1.08}
+h2:not(.vdk-edge *){font-weight:620;line-height:1.2}
+h3:not(.vdk-edge *){font-weight:600;line-height:1.25}
+h2.title:not(.vdk-edge *){font-family:var(--font-display);font-weight:620}
+label:not(.vdk-edge *),button:not(.vdk-edge *),input:not(.vdk-edge *),select:not(.vdk-edge *),textarea:not(.vdk-edge *),th:not(.vdk-edge *),.tag,.tabs button:not(.vdk-edge *),nav a,.btn:not(.vdk-edge *){font-family:var(--font-body)}
+label:not(.vdk-edge *){font-weight:600;font-size:.92rem}
+table:not(.vdk-edge *),td:not(.vdk-edge *),th:not(.vdk-edge *),.stat b,.n,.money{font-variant-numeric:tabular-nums lining-nums}
 .stat b,.fees b{font-family:var(--font-display);font-weight:650}
-.muted,.note,small{font-size:.92em}
+.muted,.note,small:not(.vdk-edge *){font-size:.92em}
 
 /* Glass surfaces */
-.card,.panel,.notice,.off,.m,dialog,.item,.stat,.fees,.hero-card,table.glass{
+.card,.panel,.notice,.off,.m,dialog,.item,.stat,.fees,.hero-card,table.glass:not(.vdk-edge *){
   background:var(--glass);
   -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
   border:1px solid var(--glass-line);box-shadow:var(--glass-shadow)}
@@ -62,54 +62,58 @@ header,header.top{
   -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
   border-bottom:1px solid rgba(255,255,255,.18);color:#fff}
 header.top{position:sticky}
-header.top a,header.top .logo,header.top nav a,header.top .logo small{color:#fff}
-header.top nav a.btn.primary{background:#fff;color:#14452b;border-color:#fff}
-header.top .logo small{opacity:.8}
-.tabs button{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--glass-line);color:var(--ink);border-radius:999px;padding:.45rem .95rem;font-weight:600;font-size:.92rem}
-.tabs button[aria-selected=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);border-bottom-width:1px;box-shadow:0 4px 14px color-mix(in srgb,var(--brand) 40%,transparent)}
+header.top a,header.top .logo,header.top nav a,header.top .logo small:not(.vdk-edge *){color:#fff}
+header.top nav a.btn.primary:not(.vdk-edge *){background:#fff;color:#14452b;border-color:#fff}
+header.top .logo small:not(.vdk-edge *){opacity:.8}
+.tabs button:not(.vdk-edge *){background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--glass-line);color:var(--ink);border-radius:999px;padding:.45rem .95rem;font-weight:600;font-size:.92rem}
+.tabs button[aria-selected=true]:not(.vdk-edge *){background:var(--brand);color:var(--brand-ink);border-color:var(--brand);border-bottom-width:1px;box-shadow:0 4px 14px color-mix(in srgb,var(--brand) 40%,transparent)}
 
 /* Controls */
-input,select,textarea{background:var(--glass-strong);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:var(--r-sm);color:var(--ink);transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 28%,transparent)}
-button,a.btn,.btn{border-radius:var(--r-sm);font-weight:650;transition:transform .12s,filter .15s,box-shadow .15s}
-button:not(.ghost):not(.link):not(.eye):not(.danger),.app a.btn:not(.ghost),.pub .btn.primary{border-color:transparent;background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 92%,#fff),var(--brand));box-shadow:0 2px 10px color-mix(in srgb,var(--brand) 35%,transparent)}
-.tabs button:not([aria-selected=true]){background:var(--glass);color:var(--ink);box-shadow:none}
-button.ghost,a.btn.ghost,.pub .btn:not(.primary){background:var(--glass);color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 22%,transparent);box-shadow:none}
-header.top nav a.btn:not(.primary){background:rgba(255,255,255,.10);color:#fff;border:1px solid rgba(255,255,255,.6);box-shadow:none}
-header button.ghost,header a.btn.ghost{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.08)}
-button:hover,a.btn:hover{filter:none;transform:translateY(-1px)}
-button:active{transform:none}
-button.danger{background:transparent;box-shadow:none}
+input:not(.vdk-edge *),select:not(.vdk-edge *),textarea:not(.vdk-edge *){background:var(--glass-strong);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:var(--r-sm);color:var(--ink);transition:border-color .15s,box-shadow .15s}
+input:focus:not(.vdk-edge *),select:focus:not(.vdk-edge *),textarea:focus:not(.vdk-edge *){outline:none;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 28%,transparent)}
+button:not(.vdk-edge *),a.btn:not(.vdk-edge *),.btn:not(.vdk-edge *){border-radius:var(--r-sm);font-weight:650;transition:transform .12s,filter .15s,box-shadow .15s}
+button:not(.ghost):not(.link):not(.eye):not(.danger):not(.vdk-edge *),.app a.btn:not(.ghost):not(.vdk-edge *),.pub .btn.primary:not(.vdk-edge *){border-color:transparent;background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 92%,#fff),var(--brand));box-shadow:0 2px 10px color-mix(in srgb,var(--brand) 35%,transparent)}
+.tabs button:not([aria-selected=true]):not(.vdk-edge *){background:var(--glass);color:var(--ink);box-shadow:none}
+button.ghost:not(.vdk-edge *),a.btn.ghost:not(.vdk-edge *),.pub .btn:not(.primary):not(.vdk-edge *){background:var(--glass);color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 22%,transparent);box-shadow:none}
+header.top nav a.btn:not(.primary):not(.vdk-edge *){background:rgba(255,255,255,.10);color:#fff;border:1px solid rgba(255,255,255,.6);box-shadow:none}
+header button.ghost:not(.vdk-edge *),header a.btn.ghost:not(.vdk-edge *){color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.08)}
+button:hover:not(.vdk-edge *),a.btn:hover:not(.vdk-edge *){filter:none;transform:translateY(-1px)}
+button:active:not(.vdk-edge *){transform:none}
+button.danger:not(.vdk-edge *){background:transparent;box-shadow:none}
 
 /* Tables */
-table{border-collapse:separate;border-spacing:0}
-th{font-weight:650;font-size:.86rem;letter-spacing:.02em;text-transform:none;background:color-mix(in srgb,var(--brand) 10%,transparent)}
-td,th{border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
-tbody tr:hover td{background:color-mix(in srgb,var(--brand) 6%,transparent)}
-.card table,.panel table{background:transparent;border:0;border-radius:0}
+table:not(.vdk-edge *){border-collapse:separate;border-spacing:0}
+th:not(.vdk-edge *){font-weight:650;font-size:.86rem;letter-spacing:.02em;text-transform:none;background:color-mix(in srgb,var(--brand) 10%,transparent)}
+td:not(.vdk-edge *),th:not(.vdk-edge *){border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+tbody tr:hover td:not(.vdk-edge *){background:color-mix(in srgb,var(--brand) 6%,transparent)}
+.card table:not(.vdk-edge *),.panel table:not(.vdk-edge *){background:transparent;border:0;border-radius:0}
 .scroll{border-radius:var(--r-sm)}
 
 /* Public page extras */
 .fees{background:linear-gradient(145deg,rgba(27,94,58,.92),rgba(20,69,43,.88));color:#fff;border-color:rgba(255,255,255,.2)}
 section{border-top:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
-.hero h1{background:linear-gradient(120deg,var(--ink),var(--brand));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero h1:not(.vdk-edge *){background:linear-gradient(120deg,var(--ink),var(--brand));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .motto{font-family:var(--font-display);font-style:italic;font-weight:600}
 
 /* Fallbacks */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  :root{--glass:var(--surface);--glass-strong:var(--surface)}
-  header,header.top{background:#14452b}}
+:root{--glass:var(--surface);--glass-strong:var(--surface)}
+header,header.top{background:#14452b}}
 @media (prefers-reduced-transparency:reduce){
-  :root{--glass:var(--surface);--glass-strong:var(--surface)}
-  *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+:root{--glass:var(--surface);--glass-strong:var(--surface)}
+*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:640px){.card,.panel{border-radius:var(--r-md)}}
 
 /* Paper: reports and printouts stay plain */
 @media print{
-  body{background:#fff!important;font-family:var(--font-body)}
-  *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
-  .card,.panel,.stat,.item,.m,.notice,dialog{background:transparent!important;border-color:#c8c8c8}
-  h1,h2,h3{color:#000;-webkit-text-fill-color:#000;background:none}
-  th{background:#f2f2f2!important}
+body{background:#fff!important;font-family:var(--font-body)}
+*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+.card,.panel,.stat,.item,.m,.notice,dialog{background:transparent!important;border-color:#c8c8c8}
+h1:not(.vdk-edge *),h2:not(.vdk-edge *),h3:not(.vdk-edge *){color:#000;-webkit-text-fill-color:#000;background:none}
+th:not(.vdk-edge *){background:#f2f2f2!important}
 }
+
+/* The Botpress chat keeps its own look: nothing above applies inside it. White panel, black text, black accent. */
+.vdk-edge[data-renderer]{--webchat-color-accent:#111111!important;--vdk-accent:#111111!important;--webchat-color-link:#111111!important;--webchat-color-text-default:#111111!important;--webchat-color-surface-default:#ffffff!important}
+.vdk-edge:not(.vdk-edge-dark) button svg{color:#111111}
