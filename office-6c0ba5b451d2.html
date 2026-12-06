@@ -1051,7 +1051,8 @@ async function profile(id){
 
 const RT={reinstatement_mandatory:'Reinstatement: mandatory amount',reinstatement_fine:'Reinstatement: fine per defaulted month',reregistration_fee:'Re-registration / fresh registration fee',monthly:'Monthly contribution',registration:'Registration fee',bereavement_parent_or_elder:'Bereavement: elderly member or parent',bereavement_child:'Bereavement: member’s child'};
 const SK=[['organisation_name','Organisation name','text'],['contact_phone','Phone number','text'],['contact_email','Email address','email'],['default_after_missed_months','Consecutive unpaid months before deregistration','number'],['reregistration_fee','Re-registration fee (KSh)','number'],['reregistration_upfront_months','Months paid upfront when re-registering','number'],['pay_paybill','Paybill number shown to members','text'],['pay_account','Account number shown to members','text'],['pay_note','How-to-pay note shown to members','text']];
-async function setTab(){
+async function setTab(){await setTab0();await lockCard()}
+async function setTab0(){
   const[r,st,lg]=await Promise.all([db.from('contribution_rates').select('*').order('rate_type').order('effective_from',{ascending:false}),db.from('org_settings').select('*'),db.from('settings_log').select('*').order('changed_at',{ascending:false}).limit(50)]);
   for(const q of[r,st,lg])if(q.error)throw q.error;
   const sv=Object.fromEntries(st.data.map(x=>[x.key,x.value])),seen=new Set(),keys=SK.filter(k=>k[0] in sv);
@@ -1347,6 +1348,17 @@ let payF={q:'',status:'',kind:'',year:'',from:'',to:''};
 document.addEventListener('submit',e=>{if(e.target.id==='f-pf'){e.preventDefault();payF={q:$('pf-q').value.trim(),status:$('pf-s').value,kind:$('pf-k').value,year:$('pf-y').value,from:$('pf-f').value,to:$('pf-t').value};run(()=>payTab())}});
 document.addEventListener('click',e=>{if(e.target.id==='pf-c'){payF={q:'',status:'',kind:'',year:'',from:'',to:''};run(()=>payTab())}});
 if(!KAWUOR_CONFIG.url||KAWUOR_CONFIG.url.includes('YOUR-PROJECT'))say('Setup needed: add your Supabase URL and key to config.js.',true);
+
+
+async function lockCard(){
+  const host=$('p-set');const old=document.getElementById('lockcard');if(old)old.remove();
+  const r=await db.rpc('admin_locked_logins');
+  let body;
+  if(r.error){body='<p class="muted">This list is not available yet. Run S-login-lockout.sql in Supabase to turn on account lockouts.</p>'}
+  else{const rows=r.data||[];body=rows.length?`<div class="scroll"><table><thead><tr><th>Account (email)</th><th>Locked until</th><th>Times locked</th><th></th></tr></thead><tbody>${rows.map(x=>`<tr><td style="white-space:normal">${esc(x.email)}</td><td>${new Date(x.locked_until).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}</td><td class="n">${x.lock_level}</td><td><button type="button" class="sm" data-ul="${esc(x.email)}">Unlock</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No account is locked right now.</p>'}
+  host.insertAdjacentHTML('afterbegin',`<div class="card" id="lockcard"><h2>Locked accounts</h2><p class="muted">An account is locked after 4 wrong passwords: 15 minutes the first time, then 30, 60, 120 minutes and so on. Unlock it here if the owner has been locked out by mistake, or by someone else guessing.</p>${body}${r.error?'':'<p><button type="button" class="ghost" id="lc-r">Refresh the list</button></p>'}</div>`);
+  const rf=document.getElementById('lc-r');if(rf)rf.onclick=()=>run(lockCard);
+  document.querySelectorAll('#lockcard [data-ul]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Unlock '+b.dataset.ul+'?'))return;await rpc('admin_unlock_login',{p_email:b.dataset.ul});say('Account unlocked.');await lockCard()}))}
 
 /* ---------- Analytics ---------- */
 let anaBusy=false;
