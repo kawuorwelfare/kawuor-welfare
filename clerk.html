@@ -40,14 +40,14 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <div id="c-yw"><label for="c-year">Contribution year</label><input id="c-year" type="number" min="2000" max="2100"></div>
 <label for="c-amt">Amount (KSh)</label><input id="c-amt" type="number" min="1" step="1" inputmode="numeric" required>
 <label for="c-date">Date paid</label><input id="c-date" type="date" required>
-<label for="c-meth">Paid by</label><select id="c-meth"><option>M-Pesa</option><option>Cash</option></select>
-<div id="c-extra"><label for="c-msg">Paste the M-Pesa message</label><textarea id="c-msg" rows="3"></textarea><span id="c-read" class="muted"></span>
+<label for="c-meth">Paid by</label><select id="c-meth"><option>M-Pesa</option><option>Bank</option><option>Cash</option></select>
+<div id="c-extra"><label for="c-msg">Paste the payment message (M-Pesa or bank)</label><textarea id="c-msg" rows="3"></textarea><span id="c-read" class="muted"></span>
 <label for="c-ref">Transaction code</label><input id="c-ref" autocapitalize="characters"></div>
 <button type="submit" id="c-save">Save contribution</button></form>
 <form id="f-sh" class="card"><h2>Shared payment</h2><p class="muted">One payment (one M-Pesa message or one cash amount) that covers several members. Add a line for each member. The lines must add up to the amount paid. The administrator approves it and shares it out.</p>
 <label for="sh-d">Date paid</label><input id="sh-d" type="date" required>
-<label for="sh-m">Paid by</label><select id="sh-m"><option>M-Pesa</option><option>Cash</option></select>
-<div id="sh-x"><label for="sh-p">Paste the M-Pesa message</label><textarea id="sh-p" rows="3"></textarea><span id="sh-r" class="muted"></span>
+<label for="sh-m">Paid by</label><select id="sh-m"><option>M-Pesa</option><option>Bank</option><option>Cash</option></select>
+<div id="sh-x"><label for="sh-p">Paste the payment message (M-Pesa or bank)</label><textarea id="sh-p" rows="3"></textarea><span id="sh-r" class="muted"></span>
 <label for="sh-c">Transaction code</label><input id="sh-c" autocapitalize="characters"></div>
 <div id="sh-l"></div><p><button type="button" class="ghost" id="sh-add">+ Add another member</button></p><p id="sh-t"></p>
 <button type="submit" id="sh-save">Save shared payment</button></form>
