@@ -172,7 +172,7 @@ footer{padding:2rem 0 3rem;border-top:1px solid var(--line);color:var(--muted);f
   fetch("https://vdk-viber-runtime-prod.bot.botpress.host/edge/bots/503702a7-5615-4c36-b548-43ed37bd0673/config")
     .then((res) => res.json())
     .then(({ webchat }) =>
-      VdkEdgeWebchat.mount({ ...webchat, mode: "bubble", baseUrl: "https://vdk-viber-runtime-prod.bot.botpress.host", botId: "503702a7-5615-4c36-b548-43ed37bd0673" })
+      VdkEdgeWebchat.mount({ ...webchat, showFooter: false, mode: "bubble", baseUrl: "https://vdk-viber-runtime-prod.bot.botpress.host", botId: "503702a7-5615-4c36-b548-43ed37bd0673" })
     )
     .catch(() => {});
 </script>
