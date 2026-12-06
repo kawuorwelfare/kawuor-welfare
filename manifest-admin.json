@@ -1,9 +1,9 @@
 {
- "id": "/admin.html",
+ "id": "/office-6c0ba5b451d2.html",
  "name": "Kawuor Welfare Administration",
  "short_name": "Kawuor Admin",
  "description": "Administrator portal",
- "start_url": "/admin.html",
+ "start_url": "/office-6c0ba5b451d2.html",
  "scope": "/",
  "display": "standalone",
  "background_color": "#ffffff",
