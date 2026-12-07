@@ -534,11 +534,11 @@ async function anaTab(){
   const r=await db.rpc('member_analytics',{p_from:f0+'-01',p_to:f1+'-01'});if(r.error)throw r.error;
   const d=r.data,M=d.months.map(x=>x.m),L=M.map(anaLab),col=k=>d.months.map(x=>Number(x[k])),
     dueT=col('due').reduce((a,b)=>a+b,0),paidT=col('paid').reduce((a,b)=>a+b,0),rate=dueT?Math.round(paidT/dueT*1000)/10:0,
-    tot=d.months.reduce((a,x)=>a+Number(x.monthly)+Number(x.case_money)+Number(x.other),0),mine=col('mine').reduce((a,b)=>a+b,0);
+    tot=d.months.reduce((a,x)=>a+Number(x.monthly)+Number(x.other),0),caseT=d.months.reduce((a,x)=>a+Number(x.case_money),0),mine=col('mine').reduce((a,b)=>a+b,0);
   const S=(l,v,s)=>`<div class="stat"><small>${l}</small><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`;
   box.innerHTML=`<div class="card"><h2>Group summary</h2><p class="muted">How the group is doing as a whole. These are group totals only. No member's name or personal figures are shown.</p>
    <form id="f-an" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end"><div><label for="an-f">From month</label><input id="an-f" type="month" value="${f0}" max="${cur}"></div><div><label for="an-t">To month</label><input id="an-t" type="month" value="${f1}" max="${cur}"></div><button type="submit">Show</button></form></div>
-  <div class="card"><div class="stats">${S('Money received by the group',money(tot))}${S('Monthly dues paid',rate+'%','of what was due')}${S('Active members',d.active)}${S('Joined in period',col('joined').reduce((a,b)=>a+b,0))}${S('You contributed',money(mine),'in this period')}</div></div>
+  <div class="card"><div class="stats">${S('Group income',money(tot),'monthly dues, registration and other')}${S('Welfare case money',money(caseT),'collected for bereaved families')}${S('Monthly dues paid',rate+'%','of what was due')}${S('Active members',d.active)}${S('Joined in period',col('joined').reduce((a,b)=>a+b,0))}${S('You contributed',money(mine),'in this period')}</div></div>
   <div class="card"><h2>Money received each month</h2>${anaBars(L,[{n:'Monthly contributions',c:ANA_COL[0],v:col('monthly')},{n:'Welfare case money',c:ANA_COL[3],v:col('case_money')},{n:'Registration and other',c:ANA_COL[1],v:col('other')}])}</div>
   <div class="card"><h2>Share of monthly dues that were paid</h2>${anaBars(L,[{n:'Paid %',c:ANA_COL[0],v:d.months.map(x=>Number(x.due)?Math.round(Number(x.paid)/Number(x.due)*100):0)}],v=>Math.round(v)+'%')}</div>
   <div class="card"><h2>Your own contributions each month</h2>${anaBars(L,[{n:'You paid',c:ANA_COL[0],v:col('mine')}])}</div>
