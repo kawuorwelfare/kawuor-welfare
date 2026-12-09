@@ -31,6 +31,7 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <form id="f-mfa" class="card" hidden><h2>Enter your authenticator code</h2><p class="muted">Administrators confirm with the 6-digit code from their authenticator app.</p><label for="m-code">6-digit code</label><input id="m-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><button type="submit">Confirm</button></form>
 <div id="app" hidden>
 <div class="card"><h2>Overview</h2><p class="muted">This page is for viewing only. Nothing here can be changed.</p><div id="stats" style="display:flex;gap:1rem;flex-wrap:wrap"></div></div>
+<div class="card"><h2>Recent transactions</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Paid by</th><th>For</th><th>Method</th><th class="n">Amount</th></tr></thead><tbody id="rrows"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody></table></div></div>
 <div class="card"><h2>Members</h2>
 <div style="display:flex;gap:.6rem;flex-wrap:wrap"><div style="flex:2;min-width:12rem"><label for="q">Search name, phone or number</label><input id="q"></div>
 <div style="flex:1;min-width:10rem"><label for="f">Show</label><select id="f"><option value="">Everyone</option><option value="active">Active</option><option value="deregistered">Deregistered</option><option value="arrears">In arrears</option><option value="advance">Paid in advance</option></select></div></div>
@@ -68,7 +69,10 @@ async function start(){await run(async()=>{
   $('app').hidden=false;$('refresh').hidden=false;await load()})}
 async function load(){
   const[m,c]=await Promise.all([db.rpc('chair_members'),db.rpc('chair_cases')]);if(m.error)throw m.error;if(c.error)throw c.error;
-  mem=m.data||[];cases=c.data||[];last=Date.now();draw();drawCases()}
+  mem=m.data||[];cases=c.data||[];last=Date.now();draw();drawCases();
+  const rc=await db.rpc('chair_recent');
+  const KN={monthly:'Monthly contribution',registration:'Registration',special:'Welfare case',reinstatement:'Reinstatement',reregistration:'Re-registration',combined:'Several items'};
+  $('rrows').innerHTML=rc.error?'<tr><td colspan="5" class="muted">Not available yet. Ask the administrator to run U-chairman-recent.sql in Supabase.</td></tr>':(rc.data||[]).map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${esc(x.who)}</td><td>${esc(x.case_title||KN[x.kind]||x.kind)}</td><td>${esc(x.method||'')}</td><td class="n">${money(x.amount)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">No transactions yet.</td></tr>'}
 function drawStats(rows){const act=mem.filter(x=>x.status==='active').length,arr=mem.filter(x=>Number(x.outstanding)>0).length,out=mem.reduce((a,x)=>a+Number(x.outstanding),0),mon=mem.reduce((a,x)=>a+Number(x.monthly_paid),0);
   const S=(l,v)=>`<div style="min-width:9rem"><small class="muted">${l}</small><div style="font-size:1.3rem;font-weight:700">${v}</div></div>`;
   $('stats').innerHTML=S('Active members',act)+S('Members in arrears',arr)+S('Total arrears',money(out))+S('Monthly contributions paid',money(mon))+S('Welfare cases',cases.length)}
