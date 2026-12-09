@@ -159,7 +159,17 @@ function tag(s){const L={reversed:'deleted'};return `<span class="tag t-${esc(s)
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','prof','set','doc','aud','oi','of','clk','ana'])$('p-'+t).hidden=t!==b.dataset.tab;if(b.dataset.tab==='ana')anaTab()});
+  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','prof','set','doc','aud','oi','of','clk','ana'])$('p-'+t).hidden=t!==b.dataset.tab;reloadTab(b.dataset.tab)});
+let lastLoad=Date.now(),reloading=false;
+async function reloadTab(t){
+  if(reloading||$('app').hidden)return;reloading=true;
+  try{
+    const F={dash:dash,members:membersTab,pay:payTab,watch:watch,cases:casesTab,elig:eligTab,exp:expTab,ann:annTab,hlp:hlpTab,set:setTab,doc:docTab,aud:audTab,oi:oiTab,of:ofTab,clk:clkTab};
+    if(t==='ana'){anaBusy=false;await anaTab()}else if(F[t])await F[t]();
+    lastLoad=Date.now()
+  }catch(e){say(e.message||'Could not refresh this tab.',true)}finally{reloading=false}}
+function curTab(){const b=document.querySelector('[data-tab][aria-selected="true"]');return b&&b.dataset.tab}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||Date.now()-lastLoad<20000)return;const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))return;reloadTab(curTab())});
 $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{secLoginGate();const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error){secLoginFail();throw error}secLoginOk()})};
 $('logout').onclick=()=>db.auth.signOut();
 let mfaFactor=null;

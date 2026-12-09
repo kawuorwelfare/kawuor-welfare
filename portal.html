@@ -143,7 +143,17 @@ function showAuth(v){for(const k of ['login','register','forgot','reset'])$('f-'
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{say('');showAuth(b.dataset.go)});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of ['overview','payments','stats','cases','docs','officials','help','account'])$('p-'+t).hidden=t!==b.dataset.tab;if(b.dataset.tab==='stats')anaTab()});
+  for(const t of ['overview','payments','stats','cases','docs','officials','help','account'])$('p-'+t).hidden=t!==b.dataset.tab;reloadTab(b.dataset.tab)});
+let lastLoad=Date.now(),reloading=false;
+async function reloadTab(t){
+  if(!uid||$('app').hidden||reloading)return;reloading=true;
+  try{
+    if(me){const l=await db.from('memberships').select('*').eq('member_id',me.id).order('created_at',{ascending:false});if(!l.error){allMs=l.data;ms=l.data.find(x=>x.status==='active')||l.data[0]||null}}
+    if(t==='overview')await overview();else if(t==='payments')await payments();else if(t==='stats'){anaB=false;await anaTab()}else if(t==='cases')await cases();else if(t==='docs')await docs();else if(t==='officials')await officials();else if(t==='account')await account();
+    lastLoad=Date.now()
+  }catch(e){}finally{reloading=false}}
+function curTab(){const b=document.querySelector('[data-tab][aria-selected="true"]');return b&&b.dataset.tab}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||Date.now()-lastLoad<20000)return;const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))return;reloadTab(curTab())});
 
 $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{
   let who=$('l-email').value.trim();if(!who)throw new Error('Enter your email or your National ID number.');
@@ -250,7 +260,8 @@ async function overview(){
   let tn='';
   if(ms.status==='active'){try{const t=await db.rpc('my_case_shortfalls');const L=t.error?[]:(t.data||[]);
     if(L.length)tn=`<div class="notice bad"><b>Dear ${first},</b> remember, you did not meet your target for ${L.length===1?'this welfare case':'these welfare cases'}:<ul style="margin:.5rem 0 .5rem 1.2rem">${L.map(c=>`<li>You did not meet your target of ${money(c.required)} for <b>${esc(c.title)}</b> (${esc(c.beneficiary_name)}, ${fdate(c.case_date)}). You contributed ${money(c.paid)}, so ${money(c.shortfall)} is still due.</li>`).join('')}</ul>Please pay it on the Payments tab by choosing "Welfare case or other contribution" and then the case.</div>`}catch(e){}}
-  $('p-overview').innerHTML=notice+tn+payCard+h+`</div></div>`+await notices();
+  const hint=ms.status==='active'?`<div class="notice"><b>Tip:</b> you can also pay for months that are not yet due. After your arrears are cleared, any extra amount is kept as an advance and covers your coming months.</div>`:'';
+  $('p-overview').innerHTML=notice+hint+payCard+h+`</div></div>`+tn+await notices();
   const go=y=>{year=Math.min(2100,Math.max(2000,Math.round(+y)||year));overview()};
   $('yr').onchange=e=>go(e.target.value);$('yp').onclick=()=>go(year-1);$('yn').onclick=()=>go(year+1)}
 function payLabel(x){const n=x.review_note||'';
@@ -558,5 +569,6 @@ async function anaTab(){
     )
     .catch(() => {});
 </script>
+<script src="install.js"></script>
 </body>
 </html>
