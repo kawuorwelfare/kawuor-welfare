@@ -43,7 +43,7 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const $=i=>document.getElementById(i),db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey);
+const $=i=>document.getElementById(i),db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey,{auth:{storageKey:'kw-chairman-session'}});
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=v=>'KSh '+Number(v||0).toLocaleString('en-KE'),
  fdate=d=>d?new Date(String(d).slice(0,10)+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
 let mt;function say(t,bad){const m=$('msg');clearTimeout(mt);m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t;if(t&&!bad)mt=setTimeout(()=>{m.hidden=true},8000)}
