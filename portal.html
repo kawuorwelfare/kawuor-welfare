@@ -197,6 +197,7 @@ async function start(){await run(async()=>{
   uid=user.id;
   const ro=await db.from('user_roles').select('role').eq('user_id',uid).maybeSingle();
   if(ro.data){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This is an administrator account, not a member account. Please use the administrator page you were given.',true);return}
+  const chq=await db.rpc('is_chairman');if(chq.data){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This is the chairman login, not a member login. Please use the chairman page you were given.',true);return}
   const r=await db.from('members').select('*').eq('user_id',uid).single();if(r.error)throw r.error;me=r.data;
   if(me.removed_at){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This account has been closed. Please contact the group.',true);return}
   const l=await db.from('memberships').select('*').eq('member_id',me.id).order('created_at',{ascending:false});if(l.error)throw l.error;
@@ -261,7 +262,7 @@ async function overview(){
   if(ms.status==='active'){try{const t=await db.rpc('my_case_shortfalls');const L=t.error?[]:(t.data||[]);
     if(L.length)tn=`<div class="notice bad"><b>Dear ${first},</b> remember, you did not meet your target for ${L.length===1?'this welfare case':'these welfare cases'}:<ul style="margin:.5rem 0 .5rem 1.2rem">${L.map(c=>`<li>You did not meet your target of ${money(c.required)} for <b>${esc(c.title)}</b> (${esc(c.beneficiary_name)}, ${fdate(c.case_date)}). You contributed ${money(c.paid)}, so ${money(c.shortfall)} is still due.</li>`).join('')}</ul>Please pay it on the Payments tab by choosing "Welfare case or other contribution" and then the case.</div>`}catch(e){}}
   const hint=ms.status==='active'?`<div class="notice"><b>Tip:</b> you can also pay for months that are not yet due. After your arrears are cleared, any extra amount is kept as an advance and covers your coming months.</div>`:'';
-  $('p-overview').innerHTML=notice+hint+payCard+h+`</div></div>`+tn+await notices();
+  $('p-overview').innerHTML=notice+hint+payCard+h+`</div></div>`+await notices();
   const go=y=>{year=Math.min(2100,Math.max(2000,Math.round(+y)||year));overview()};
   $('yr').onchange=e=>go(e.target.value);$('yp').onclick=()=>go(year-1);$('yn').onclick=()=>go(year+1)}
 function payLabel(x){const n=x.review_note||'';

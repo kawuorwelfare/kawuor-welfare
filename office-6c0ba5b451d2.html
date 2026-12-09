@@ -1240,8 +1240,8 @@ async function chTab(){
   const r=await db.rpc('admin_chairmen');
   if(r.error){$('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p class="muted">Run T-chairman.sql in Supabase first, then reload. (${esc(r.error.message)})</p></div>`;return}
   const list=r.data||[],x=editCh||{},link=location.origin+location.pathname.replace(/[^/]*$/,'')+'chairman.html';
-  $('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p>The chairman can <b>only view</b>: all members with their contributions and arrears, and all welfare cases (open and closed) with who contributed and how the money was used. He cannot change anything. Run T-chairman.sql in Supabase first. You set his login email and password here, and you can reset the password at any time.</p>
-   <p>Chairman page: <a href="chairman.html" target="_blank" rel="noopener">${esc(link)}</a> <button type="button" class="sm ghost" id="ch-copy">Copy link</button></p></div>
+  $('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p class="muted">View-only login for the chairman. It is separate from any member login.</p>
+   <p><a href="chairman.html" target="_blank" rel="noopener"><button type="button">Open chairman page</button></a> <span class="muted">${esc(link)}</span> <button type="button" class="sm ghost" id="ch-copy">Copy link</button></p></div>
    <div class="card"><h2>${x.user_id?'Edit chairman':'Add the chairman'}</h2><form id="f-ch"><div class="grid2">
    <div><label for="ch-n">Full name</label><input id="ch-n" value="${esc(x.full_name)}" required></div>
    <div><label for="ch-e">Email (the login)</label><input id="ch-e" type="email" value="${esc(x.email)}" required></div>
