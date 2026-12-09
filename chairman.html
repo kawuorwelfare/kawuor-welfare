@@ -28,6 +28,7 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required>
 <label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password" required>
 <button type="submit">Log in</button></form>
+<form id="f-mfa" class="card" hidden><h2>Enter your authenticator code</h2><p class="muted">Administrators confirm with the 6-digit code from their authenticator app.</p><label for="m-code">6-digit code</label><input id="m-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><button type="submit">Confirm</button></form>
 <div id="app" hidden>
 <div class="card"><h2>Overview</h2><p class="muted">This page is for viewing only. Nothing here can be changed.</p><div id="stats" style="display:flex;gap:1rem;flex-wrap:wrap"></div></div>
 <div class="card"><h2>Members</h2>
@@ -50,6 +51,8 @@ async function run(f){try{say('');await f()}catch(e){say((e&&e.message)||'Someth
 let uid=null,mem=[],cases=[],last=0;
 $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{secLoginGate();const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error){secLoginFail();throw error}secLoginOk()})};
 $('logout').onclick=()=>db.auth.signOut();
+$('f-mfa').onsubmit=e=>{e.preventDefault();run(async()=>{const f=await db.auth.mfa.listFactors();if(f.error)throw f.error;const t=(f.data.totp||[])[0];if(!t)throw new Error('No authenticator is set up for this account.');
+  const r=await db.auth.mfa.challengeAndVerify({factorId:t.id,code:$('m-code').value.trim()});if(r.error)throw new Error('That code is not correct. Try the newest code.');$('f-mfa').hidden=true;$('m-code').value='';await start()})};
 $('refresh').onclick=()=>run(load);
 db.auth.onAuthStateChange((ev,s)=>{if(s&&s.user){if(s.user.id!==uid){uid=s.user.id;setTimeout(start,0)}}else{uid=null;$('app').hidden=true;$('logout').hidden=true;$('refresh').hidden=true;$('f-login').hidden=false}});
 db.auth.getSession().then(({data})=>{if(!data.session)$('f-login').hidden=false});
@@ -57,7 +60,11 @@ async function start(){await run(async()=>{
   $('f-login').hidden=true;$('logout').hidden=false;
   const ok=await db.rpc('is_chairman');if(ok.error)throw new Error('Ask the administrator to run T-chairman.sql in Supabase first. ('+ok.error.message+')');
   let allowed=ok.data;if(!allowed){const ad=await db.rpc('is_admin');allowed=!!ad.data}
-  if(!allowed){$('app').hidden=true;say('This page is only for the chairman. Your account does not have that role.',true);return}
+  if(!allowed){
+    const al=await db.auth.mfa.getAuthenticatorAssuranceLevel();
+    if(al.data&&al.data.nextLevel==='aal2'&&al.data.currentLevel!=='aal2'){$('app').hidden=true;$('f-mfa').hidden=false;$('m-code').focus();return}
+    const u=(await db.auth.getUser()).data.user;
+    $('app').hidden=true;say('This page is only for the chairman. Your account does not have that role. (Signed in as '+(u&&u.email||'?')+'; chairman: '+ok.data+'; administrator: '+allowed+'; page version 3)',true);return}
   $('app').hidden=false;$('refresh').hidden=false;await load()})}
 async function load(){
   const[m,c]=await Promise.all([db.rpc('chair_members'),db.rpc('chair_cases')]);if(m.error)throw m.error;if(c.error)throw c.error;
