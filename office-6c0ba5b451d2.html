@@ -91,13 +91,14 @@ tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
     <button role="tab" data-tab="ann" aria-selected="false">Announcements</button>
     <button role="tab" data-tab="of" aria-selected="false">Officials</button>
     <button role="tab" data-tab="clk" aria-selected="false">Treasurer</button>
+    <button role="tab" data-tab="ch" aria-selected="false">Chairman</button>
     <button role="tab" data-tab="hlp" aria-selected="false">Support</button>
     <button role="tab" data-tab="rep" aria-selected="false">Reports</button>
     <button role="tab" data-tab="set" aria-selected="false">Settings</button>
     <button role="tab" data-tab="doc" aria-selected="false">Documents</button>
     <button role="tab" data-tab="aud" aria-selected="false">Audit log</button>
   </div>
-  <div id="p-dash"></div><div id="p-ana" hidden></div><div id="p-members" hidden></div><div id="p-pay" hidden></div><div id="p-watch" hidden></div><div id="p-cases" hidden></div><div id="p-elig" hidden></div><div id="p-exp" hidden></div><div id="p-oi" hidden></div><div id="p-ann" hidden></div><div id="p-hlp" hidden></div><div id="p-of" hidden></div><div id="p-clk" hidden></div><div id="p-rep" hidden></div><div id="p-prof" hidden></div><div id="p-set" hidden></div><div id="p-doc" hidden></div><div id="p-aud" hidden></div>
+  <div id="p-dash"></div><div id="p-ana" hidden></div><div id="p-members" hidden></div><div id="p-pay" hidden></div><div id="p-watch" hidden></div><div id="p-cases" hidden></div><div id="p-elig" hidden></div><div id="p-exp" hidden></div><div id="p-oi" hidden></div><div id="p-ann" hidden></div><div id="p-hlp" hidden></div><div id="p-of" hidden></div><div id="p-clk" hidden></div><div id="p-ch" hidden></div><div id="p-rep" hidden></div><div id="p-prof" hidden></div><div id="p-set" hidden></div><div id="p-doc" hidden></div><div id="p-aud" hidden></div>
 </section>
 </main>
 <div id="rcpt"></div>
@@ -159,12 +160,12 @@ function tag(s){const L={reversed:'deleted'};return `<span class="tag t-${esc(s)
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected',x===b));
-  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','prof','set','doc','aud','oi','of','clk','ana'])$('p-'+t).hidden=t!==b.dataset.tab;reloadTab(b.dataset.tab)});
+  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','prof','set','doc','aud','oi','of','clk','ch','ana'])$('p-'+t).hidden=t!==b.dataset.tab;reloadTab(b.dataset.tab)});
 let lastLoad=Date.now(),reloading=false;
 async function reloadTab(t){
   if(reloading||$('app').hidden)return;reloading=true;
   try{
-    const F={dash:dash,members:membersTab,pay:payTab,watch:watch,cases:casesTab,elig:eligTab,exp:expTab,ann:annTab,hlp:hlpTab,set:setTab,doc:docTab,aud:audTab,oi:oiTab,of:ofTab,clk:clkTab};
+    const F={dash:dash,members:membersTab,pay:payTab,watch:watch,cases:casesTab,elig:eligTab,exp:expTab,ann:annTab,hlp:hlpTab,set:setTab,doc:docTab,aud:audTab,oi:oiTab,of:ofTab,clk:clkTab,ch:chTab};
     if(t==='ana'){anaBusy=false;await anaTab()}else if(F[t])await F[t]();
     lastLoad=Date.now()
   }catch(e){say(e.message||'Could not refresh this tab.',true)}finally{reloading=false}}
@@ -201,7 +202,7 @@ async function start(){await run(async()=>{
   await mfaGate();
   $('f-login').hidden=true;$('app').hidden=false;$('logout').hidden=false;started=true;
   await refresh()})}
-async function refresh(){await loadChair();await membersTab();await Promise.all([dash(),payTab(),watch(),casesTab(),eligTab(),expTab(),annTab(),hlpTab(),repTab(),setTab(),docTab(),audTab(),oiTab(),ofTab(),clkTab()])}
+async function refresh(){await loadChair();await membersTab();await Promise.all([dash(),payTab(),watch(),casesTab(),eligTab(),expTab(),annTab(),hlpTab(),repTab(),setTab(),docTab(),audTab(),oiTab(),ofTab(),clkTab(),chTab()])}
 
 async function dash(){
   const d=await rpc('admin_dashboard');
@@ -1022,7 +1023,7 @@ async function profile(id){
    <div class="card"><h2>All payments</h2><div class="scroll"><table><thead><tr><th>Date</th><th>For</th><th>Welfare case</th><th>Membership</th><th>Amount</th><th>Method</th><th>Code</th><th>Status</th><th></th></tr></thead><tbody>${pm.data.map(p=>`<tr><td>${fdate(p.paid_on)}</td><td>${kindLabel(p)}${p.period_year?' '+p.period_year:''}</td><td>${esc(cm[p.case_id]||'')}</td><td>${esc(p.number||'')}</td><td>${money(p.amount)}</td><td>${esc(p.method)}</td><td>${esc(p.reference)}${p.split_group?' <span class="tag">shared</span>':''}${p.message_text?` <button class="sm ghost" data-pm="${esc(p.message_text)}">View message</button>`:''}${p.proof_path?` <button class="sm ghost" data-pf="${esc(p.proof_path)}">View message</button>`:''}</td><td>${tag(p.status)}</td><td>${p.status==='approved'?`${p._ids?'':`<button class="sm ghost" data-pe2="${p.id}">Edit</button> `}<button class="sm danger" ${p._ids?`data-rvg="${p._ids.join(',')}"`:`data-rv2="${p.id}"`}>Delete</button>${p.kind==='reinstatement'?` <button class="sm ghost" data-pr="${p.id}">Print</button>`:''}`:''}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">No payments yet.</td></tr>'}</tbody></table></div></div>
    <div class="card"><h2>History of changes</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Membership</th><th>Event</th><th>Note</th></tr></thead><tbody>${ev.map(x=>`<tr><td>${fdate(x.created_at)}</td><td>${esc(num[x.membership_id])}</td><td>${esc(x.event)}</td><td style="white-space:normal">${esc(x.note)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing recorded.</td></tr>'}</tbody></table></div></div><div class="printonly">${signHtml()}<p class="stamp">Printed ${fdate(today())}</p></div>`;
   document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-selected','false'));
-  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','set','doc','aud','oi','of','clk'])$('p-'+t).hidden=true;
+  for(const t of ['dash','members','pay','watch','cases','elig','exp','ann','hlp','rep','set','doc','aud','oi','of','clk','ch','ana'])$('p-'+t).hidden=true;
   $('p-prof').hidden=false;scrollTo(0,0);
   $('pb').onclick=()=>goTab('members');
   db.from('case_items').select('*').eq('member_id',id).order('given_on').then(q=>{if(q.error||!q.data.length)return;$('p-prof').insertAdjacentHTML('beforeend',`<div class="card"><h2>Items given to welfare cases</h2><ul>${q.data.map(i=>`<li>${fdate(i.given_on)}: ${esc(itemText(i))}</li>`).join('')}</ul></div>`)});
@@ -1233,6 +1234,32 @@ async function clkTab(){
   document.querySelectorAll('[data-ke]').forEach(b=>b.onclick=()=>{editClk=list.find(c=>c.user_id===b.dataset.ke);clkTab().then(()=>scrollTo(0,0))});
   document.querySelectorAll('[data-kp]').forEach(b=>b.onclick=()=>run(async()=>{const pw=prompt('New password for this treasurer (at least 8 characters):');if(!pw)return;await rpc('admin_clerk_password',{p_user_id:b.dataset.kp,p_password:pw});say('Password changed. Tell the clerk the new password.')}));
   document.querySelectorAll('[data-kd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Remove the treasurer role? Their login stays but they can no longer record contributions.'))return;await rpc('admin_clerk_remove',{p_user_id:b.dataset.kd});say('Clerk role removed.');await clkTab()}))}
+
+let editCh=null;
+async function chTab(){
+  const r=await db.rpc('admin_chairmen');
+  if(r.error){$('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p class="muted">Run T-chairman.sql in Supabase first, then reload. (${esc(r.error.message)})</p></div>`;return}
+  const list=r.data||[],x=editCh||{},link=location.origin+location.pathname.replace(/[^/]*$/,'')+'chairman.html';
+  $('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p>The chairman can <b>only view</b>: all members with their contributions and arrears, and all welfare cases (open and closed) with who contributed and how the money was used. He cannot change anything. Run T-chairman.sql in Supabase first. You set his login email and password here, and you can reset the password at any time.</p>
+   <p>Chairman page: <a href="chairman.html" target="_blank" rel="noopener">${esc(link)}</a> <button type="button" class="sm ghost" id="ch-copy">Copy link</button></p></div>
+   <div class="card"><h2>${x.user_id?'Edit chairman':'Add the chairman'}</h2><form id="f-ch"><div class="grid2">
+   <div><label for="ch-n">Full name</label><input id="ch-n" value="${esc(x.full_name)}" required></div>
+   <div><label for="ch-e">Email (the login)</label><input id="ch-e" type="email" value="${esc(x.email)}" required></div>
+   ${x.user_id?`<div><label for="ch-a">Access</label><select id="ch-a"><option value="1"${x.active?' selected':''}>Active</option><option value="0"${x.active?'':' selected'}>Switched off</option></select></div>`:`<div><label for="ch-p">Password (at least 8 characters)</label><input id="ch-p" type="text" minlength="8" autocomplete="off"></div>`}
+   </div><button type="submit">${x.user_id?'Save changes':'Add chairman'}</button>${x.user_id?' <button type="button" id="ch-x" class="ghost">Cancel</button>':''}</form>
+   ${x.user_id?'':'<p class="muted">If the email already has a login (for example a member), they are made the chairman and their password is not changed.</p>'}</div>
+   <div class="card"><h2>Chairman</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Last login</th><th></th></tr></thead><tbody>${list.map(c=>`<tr><td>${esc(c.full_name)}${c.is_member?' <span class="muted">(member)</span>':''}</td><td>${esc(c.email)}</td><td>${c.active?'Active':'Switched off'}</td><td>${c.last_sign_in?fdate(c.last_sign_in.slice(0,10)):'Never'}</td>
+   <td><button class="sm ghost" data-che="${c.user_id}">Edit</button> <button class="sm ghost" data-chp="${c.user_id}">Reset password</button> <button class="sm danger" data-chd="${c.user_id}">Remove role</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No chairman yet.</td></tr>'}</tbody></table></div></div>`;
+  $('ch-copy').onclick=()=>navigator.clipboard.writeText(link).then(()=>say('Link copied.'),()=>say(link));
+  if($('ch-x'))$('ch-x').onclick=()=>{editCh=null;chTab()};
+  $('f-ch').onsubmit=e=>{e.preventDefault();run(async()=>{
+    if(x.user_id){await rpc('admin_chairman_update',{p_user_id:x.user_id,p_full_name:$('ch-n').value,p_email:$('ch-e').value,p_active:$('ch-a').value==='1'});say('Chairman updated.')}
+    else{const m=await rpc('admin_chairman_create',{p_full_name:$('ch-n').value,p_email:$('ch-e').value,p_password:$('ch-p').value});say(m)}
+    editCh=null;await chTab()})};
+  document.querySelectorAll('[data-che]').forEach(b=>b.onclick=()=>{editCh=list.find(c=>c.user_id===b.dataset.che);chTab().then(()=>scrollTo(0,0))});
+  document.querySelectorAll('[data-chp]').forEach(b=>b.onclick=()=>run(async()=>{const pw=prompt('New password for this chairman (at least 8 characters):');if(!pw)return;await rpc('admin_chairman_password',{p_user_id:b.dataset.chp,p_password:pw});say('Password changed. Tell the chairman the new password.')}));
+  document.querySelectorAll('[data-chd]').forEach(b=>b.onclick=()=>run(async()=>{if(!confirm('Remove the chairman role? Their login stays but they can no longer record contributions.'))return;await rpc('admin_chairman_remove',{p_user_id:b.dataset.chd});say('Chairman role removed.');await chTab()}))}
+
 
 const OT={well_wisher:'Well-wisher',donor:'Donor',investment_return:'Return on investment',opening_balance:'Opening balance (brought forward)',other:'Other'};
 let editOI=null;

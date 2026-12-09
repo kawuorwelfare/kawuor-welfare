@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Great Kawuor Welfare Group – Chairman: view only</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#f4f8f5;--surface:#fff;--ink:#12281d;--muted:#4a5d52;--brand:#1b5e3a;--brand-ink:#fff;--line:#d5e2d9;--ok:#1d7a4d;--warn:#a96a00;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1f16;--surface:#162b1f;--ink:#e9f2ec;--muted:#a3b8aa;--brand:#5fbf86;--brand-ink:#06190f;--line:#2a4535;--ok:#6fd39b;--warn:#d4a017;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:46rem;margin:0 auto;padding:0 1rem 3rem}header{border-bottom:1px solid var(--line)}header .wrap{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1rem}
+h1{font-size:1.1rem;margin:0}h2{margin:0 0 .8rem;font-size:1.2rem}.card{background:var(--surface);border:1px solid var(--line);border-radius:1rem;padding:1.1rem;margin:1rem 0}
+label{display:block;font-weight:600;margin:.7rem 0 .2rem}input,select,textarea{width:100%;padding:.6rem;border:1px solid var(--line);border-radius:.5rem;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;font-weight:700;padding:.55rem 1rem;border-radius:.5rem;border:2px solid var(--brand);background:var(--brand);color:var(--brand-ink);cursor:pointer}button.ghost{background:transparent;color:var(--ink)}button:disabled{opacity:.6}
+form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9rem}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:.4rem .3rem;text-align:left;font-size:.92rem}td.n,th.n{text-align:right}
+#msg{position:fixed;top:.8rem;left:50%;transform:translateX(-50%);z-index:9;width:min(92vw,40rem);padding:.8rem 1rem;border-radius:.5rem;font-weight:600;border:1px solid var(--line);background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.2)}
+#msg.bad{color:var(--bad);border-color:var(--bad)}#msg.ok{color:var(--ok);border-color:var(--ok)}.st-pending{color:var(--warn)}.st-approved{color:var(--ok)}.st-rejected{color:var(--bad)}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,620;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body class="app">
+<div id="msg" hidden role="status"></div>
+<header><div class="wrap"><h1>Chairman: view only</h1><span><button id="refresh" class="ghost" hidden>Refresh</button> <button id="logout" class="ghost" hidden>Log out</button></span></div></header>
+<main class="wrap" style="max-width:64rem">
+<form id="f-login" class="card" hidden><h2>Log in</h2>
+<label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required>
+<label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password" required>
+<button type="submit">Log in</button></form>
+<div id="app" hidden>
+<div class="card"><h2>Overview</h2><p class="muted">This page is for viewing only. Nothing here can be changed.</p><div id="stats" style="display:flex;gap:1rem;flex-wrap:wrap"></div></div>
+<div class="card"><h2>Members</h2>
+<div style="display:flex;gap:.6rem;flex-wrap:wrap"><div style="flex:2;min-width:12rem"><label for="q">Search name, phone or number</label><input id="q"></div>
+<div style="flex:1;min-width:10rem"><label for="f">Show</label><select id="f"><option value="">Everyone</option><option value="active">Active</option><option value="deregistered">Deregistered</option><option value="arrears">In arrears</option><option value="advance">Paid in advance</option></select></div></div>
+<div style="overflow-x:auto;margin-top:.8rem"><table><thead><tr><th>Name</th><th>Number</th><th>Status</th><th class="n">Monthly paid</th><th class="n">Welfare cases paid</th><th class="n">Other paid</th><th class="n">Arrears</th><th class="n">Advance</th></tr></thead><tbody id="mrows"></tbody><tfoot id="mfoot"></tfoot></table></div></div>
+<div class="card"><h2>Welfare cases</h2><p class="muted">Open and closed cases. Tap a case to see who contributed and how the money was used.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Case</th><th>Date</th><th>Status</th><th class="n">Target</th><th class="n">Collected</th><th class="n">Paid out</th><th class="n">Balance</th></tr></thead><tbody id="crows"></tbody></table></div></div>
+<div class="card" id="cd" hidden></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=i=>document.getElementById(i),db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=v=>'KSh '+Number(v||0).toLocaleString('en-KE'),
+ fdate=d=>d?new Date(String(d).slice(0,10)+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+let mt;function say(t,bad){const m=$('msg');clearTimeout(mt);m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t;if(t&&!bad)mt=setTimeout(()=>{m.hidden=true},8000)}
+async function run(f){try{say('');await f()}catch(e){say((e&&e.message)||'Something went wrong. Please try again.',true)}}
+let uid=null,mem=[],cases=[],last=0;
+$('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{secLoginGate();const{error}=await db.auth.signInWithPassword({email:$('l-email').value.trim(),password:$('l-pass').value});if(error){secLoginFail();throw error}secLoginOk()})};
+$('logout').onclick=()=>db.auth.signOut();
+$('refresh').onclick=()=>run(load);
+db.auth.onAuthStateChange((ev,s)=>{if(s&&s.user){if(s.user.id!==uid){uid=s.user.id;setTimeout(start,0)}}else{uid=null;$('app').hidden=true;$('logout').hidden=true;$('refresh').hidden=true;$('f-login').hidden=false}});
+db.auth.getSession().then(({data})=>{if(!data.session)$('f-login').hidden=false});
+async function start(){await run(async()=>{
+  $('f-login').hidden=true;$('logout').hidden=false;
+  const ok=await db.rpc('is_chairman');if(ok.error)throw new Error('Ask the administrator to run T-chairman.sql in Supabase first. ('+ok.error.message+')');
+  if(!ok.data){$('app').hidden=true;say('This page is only for the chairman. Your account does not have that role.',true);return}
+  $('app').hidden=false;$('refresh').hidden=false;await load()})}
+async function load(){
+  const[m,c]=await Promise.all([db.rpc('chair_members'),db.rpc('chair_cases')]);if(m.error)throw m.error;if(c.error)throw c.error;
+  mem=m.data||[];cases=c.data||[];last=Date.now();draw();drawCases()}
+function drawStats(rows){const act=mem.filter(x=>x.status==='active').length,arr=mem.filter(x=>Number(x.outstanding)>0).length,out=mem.reduce((a,x)=>a+Number(x.outstanding),0),mon=mem.reduce((a,x)=>a+Number(x.monthly_paid),0);
+  const S=(l,v)=>`<div style="min-width:9rem"><small class="muted">${l}</small><div style="font-size:1.3rem;font-weight:700">${v}</div></div>`;
+  $('stats').innerHTML=S('Active members',act)+S('Members in arrears',arr)+S('Total arrears',money(out))+S('Monthly contributions paid',money(mon))+S('Welfare cases',cases.length)}
+function draw(){
+  drawStats();const q=$('q').value.toLowerCase(),f=$('f').value;
+  const rows=mem.filter(x=>{if(q&&!`${x.full_name} ${x.phone||''} ${x.number||''}`.toLowerCase().includes(q))return false;
+    if(f==='active')return x.status==='active';if(f==='deregistered')return x.status==='deregistered';if(f==='arrears')return Number(x.outstanding)>0;if(f==='advance')return Number(x.advance_paid)>0;return true});
+  $('mrows').innerHTML=rows.map(x=>`<tr><td>${esc(x.full_name)}<br><span class="muted">${esc(x.phone||'')}</span></td><td>${esc(x.number||'-')}</td><td>${esc(x.status||'Not registered')}</td><td class="n">${money(x.monthly_paid)}</td><td class="n">${money(x.case_paid)}</td><td class="n">${money(x.other_paid)}</td><td class="n">${Number(x.outstanding)>0?money(x.outstanding)+'<br><span class="muted">'+x.arrears_months+' month'+(x.arrears_months==1?'':'s')+'</span>':'-'}</td><td class="n">${Number(x.advance_paid)>0?money(x.advance_paid):'-'}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No members match.</td></tr>';
+  const T=k=>rows.reduce((a,x)=>a+Number(x[k]),0);
+  $('mfoot').innerHTML=`<tr><td colspan="3"><b>Total (${rows.length} member${rows.length===1?'':'s'})</b></td><td class="n"><b>${money(T('monthly_paid'))}</b></td><td class="n"><b>${money(T('case_paid'))}</b></td><td class="n"><b>${money(T('other_paid'))}</b></td><td class="n"><b>${money(T('outstanding'))}</b></td><td class="n"><b>${money(T('advance_paid'))}</b></td></tr>`}
+$('q').oninput=$('f').onchange=draw;
+function drawCases(){
+  $('crows').innerHTML=cases.map(c=>`<tr><td><a href="#" data-c="${esc(c.id)}">${esc(c.title)}</a><br><span class="muted">${esc(c.beneficiary_name)} · ${c.contributors} contributor${c.contributors==1?'':'s'}</span></td><td>${fdate(c.case_date)}</td><td>${esc(c.status)}</td><td class="n">${c.target_amount?money(c.target_amount):'-'}</td><td class="n">${money(c.collected)}</td><td class="n">${money(c.paid_out)}</td><td class="n">${money(Number(c.collected)-Number(c.paid_out))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No welfare cases.</td></tr>';
+  document.querySelectorAll('[data-c]').forEach(a=>a.onclick=e=>{e.preventDefault();run(()=>detail(a.dataset.c))})}
+async function detail(id){
+  const c=cases.find(x=>x.id===id),r=await db.rpc('chair_case_detail',{p_case_id:id});if(r.error)throw r.error;const d=r.data,box=$('cd');
+  const K={beneficiary:'Sent to the beneficiary or family',funeral_expense:'Funeral or support expense',other:'Other use'};
+  box.hidden=false;box.innerHTML=`<h2>${esc(c.title)}</h2><p class="muted">${esc(c.beneficiary_name)} · ${esc(c.status)} · collected ${money(c.collected)}${c.target_amount?' of '+money(c.target_amount):''}</p>
+  <h3>Who contributed</h3><div style="overflow-x:auto"><table><thead><tr><th>Name</th><th class="n">Times</th><th class="n">Amount</th><th>Last paid</th></tr></thead><tbody>${d.contributors.map(x=>`<tr><td>${esc(x.name)}</td><td class="n">${x.times}</td><td class="n">${money(x.amount)}</td><td>${fdate(x.last_paid)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No contributions yet.</td></tr>'}</tbody></table></div>
+  <h3>How the money was used</h3><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>What</th><th class="n">Amount</th></tr></thead><tbody>${d.payouts.map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${esc(x.description||K[x.kind]||x.kind)}</td><td class="n">${money(x.amount)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">Nothing recorded yet.</td></tr>'}</tbody></table></div>
+  <p><button type="button" class="ghost" id="cd-x">Close</button></p>`;
+  $('cd-x').onclick=()=>{box.hidden=true};box.scrollIntoView({behavior:'smooth'})}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&uid&&!$('app').hidden&&Date.now()-last>20000)run(load)});
+function secLoginGate(){try{const o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.until&&Date.now()<o.until){const m=Math.ceil((o.until-Date.now())/60000);throw new Error('Too many wrong passwords. Please wait '+m+' minute'+(m===1?'':'s')+' and try again.')}}catch(e){if(/Too many/.test(e.message))throw e}}
+function secLoginFail(){try{const n=Date.now();let o=JSON.parse(localStorage.getItem('kw_lg')||'{}');if(o.last&&n-o.last>86400000){o={}}o.f=(o.f||0)+1;o.last=n;if(o.f>=4){o.lvl=(o.lvl||0)+1;o.f=0;o.until=n+Math.min(15*Math.pow(2,o.lvl-1),1440)*60000}localStorage.setItem('kw_lg',JSON.stringify(o))}catch(e){}}
+function secLoginOk(){try{localStorage.removeItem('kw_lg')}catch(e){}}
+</script>
+</body>
+</html>
