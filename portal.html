@@ -205,6 +205,9 @@ async function start(){await run(async()=>{
   $('auth').hidden=true;$('app').hidden=false;$('logout').hidden=false;
   await Promise.all([overview(),payments(),cases(),docs(),officials(),help(),account()])})}
 
+async function recentCard(){
+  try{const r=await db.rpc('member_recent');if(r.error||!(r.data||[]).length)return '';
+    return `<div class="card"><h2>Recent group payments</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Paid by</th><th>For</th><th style="text-align:right">Amount</th></tr></thead><tbody>${r.data.map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${esc(x.who)}</td><td>${esc(x.what)}</td><td style="text-align:right">${money(x.amount)}</td></tr>`).join('')}</tbody></table></div></div>`}catch(e){return ''}}
 async function overview(){
   let h=`<div class="card"><h2>Hello, ${esc(me.full_name)}</h2>`;
   if(!ms){$('p-overview').innerHTML=h+`<p>National ID: <b>${esc(me.national_id||'not added yet')}</b></p><p>Your registration is waiting for an administrator to confirm your membership. Your membership number and contribution months will appear here once that is done.</p></div>`+await notices();return}
@@ -262,7 +265,7 @@ async function overview(){
   if(ms.status==='active'){try{const t=await db.rpc('my_case_shortfalls');const L=t.error?[]:(t.data||[]);
     if(L.length)tn=`<div class="notice bad"><b>Dear ${first},</b> remember, you did not meet your target for ${L.length===1?'this welfare case':'these welfare cases'}:<ul style="margin:.5rem 0 .5rem 1.2rem">${L.map(c=>`<li>You did not meet your target of ${money(c.required)} for <b>${esc(c.title)}</b> (${esc(c.beneficiary_name)}, ${fdate(c.case_date)}). You contributed ${money(c.paid)}, so ${money(c.shortfall)} is still due.</li>`).join('')}</ul>Please pay it on the Payments tab by choosing "Welfare case or other contribution" and then the case.</div>`}catch(e){}}
   const hint=ms.status==='active'?`<div class="notice"><b>Tip:</b> you can also pay for months that are not yet due. After your arrears are cleared, any extra amount is kept as an advance and covers your coming months.</div>`:'';
-  $('p-overview').innerHTML=notice+hint+payCard+h+`</div></div>`+await notices();
+  $('p-overview').innerHTML=notice+hint+payCard+h+`</div></div>`+await notices()+await recentCard();
   const go=y=>{year=Math.min(2100,Math.max(2000,Math.round(+y)||year));overview()};
   $('yr').onchange=e=>go(e.target.value);$('yp').onclick=()=>go(year-1);$('yn').onclick=()=>go(year+1)}
 function payLabel(x){const n=x.review_note||'';
@@ -327,8 +330,14 @@ async function payments(){
     const row={period_year:k==='monthly'?+$('yr2').value:null,member_id:me.id,kind:k==='meeting_fine'?'special':k,amount:k==='reregistration'?reNeed:+$('amt').value,paid_on:$('pd').value,method:$('mth').value,reference:code,message_text:cash?null:msg,status:'pending'};
     if(k==='meeting_fine')row.breakdown={income_type:'meeting_fine',note:$('fn').value.trim()||null};
     else if(row.kind==='special'&&$('cid').value)row.case_id=$('cid').value;
-    const{error}=await db.from('payments').insert(row);if(error)throw error
-    say('Payment submitted. It will show as approved once an administrator confirms it.');await payments()})}}
+    const DUP='This payment has already been submitted. Please be patient while it awaits approval.';
+    let q=db.from('payments').select('id',{count:'exact',head:true}).eq('member_id',me.id).eq('status','pending');
+    q=code?q.eq('reference',code):q.eq('kind',row.kind).eq('amount',row.amount).eq('paid_on',row.paid_on).eq('method','Cash');
+    const dq=await q;if(!dq.error&&dq.count>0){say(DUP,true);return}
+    const btn=$('f-pay').querySelector('[type=submit]');if(btn)btn.disabled=true;
+    const{error}=await db.from('payments').insert(row);if(btn)btn.disabled=false;
+    if(error){if(error.code==='23505'||/duplicate|unique/i.test(error.message||'')){say(DUP,true);return}throw error}
+    say('Payment submitted successfully. It is now awaiting approval.');await payments()})}}
 
 async function cases(){
   const{data,error}=await db.from('v_case_progress').select('*').order('status').order('case_date',{ascending:false});
@@ -479,8 +488,8 @@ function memberShared(myNumber,caseOpts){
     const code=(pm&&pm.code)||$('sh-c').value.trim();if(!code)throw new Error('We could not find the transaction code. Please type it in the code box.');
     if(L.some(l=>!(l.n||'').trim()||!(+l.a>0)))throw new Error('Enter a membership number and an amount on every line.');
     const r=await db.rpc('submit_shared_payment',{p_method:$('sh-m').value,p_reference:code,p_message_text:msg,p_paid_on:$('sh-d').value,p_lines:L.map(l=>({number:l.n.trim(),kind:l.k,amount:+l.a,year:l.k==='monthly'&&l.y?+l.y:null,case_id:l.k==='special'&&l.c?l.c:null}))});
-    if(r.error)throw r.error;
-    say('Your shared payment was submitted. The administrator will check it and share it out between the members.');await payments()})}}
+    if(r.error){if(r.error.code==='23505'||/duplicate|unique|already/i.test(r.error.message||'')){say('This payment has already been submitted. Please be patient while it awaits approval.',true);return}throw r.error}
+    say('Shared payment submitted successfully. It is now awaiting approval.');await payments()})}}
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(!b)return;const old=b.textContent;(navigator.clipboard?navigator.clipboard.writeText(b.dataset.copy):Promise.reject()).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent=old,1500)}).catch(()=>{b.textContent='Select and copy';setTimeout(()=>b.textContent=old,2000)})});
