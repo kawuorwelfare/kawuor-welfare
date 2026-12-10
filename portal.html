@@ -25,6 +25,7 @@ button.link{border:0;background:none;color:var(--brand);padding:.3rem 0;text-dec
 form button[type=submit]{margin-top:1rem}
 #msg{padding:.8rem 1rem;border-radius:.5rem;margin:1rem 0;font-weight:600;border:1px solid var(--line);background:var(--surface)}
 #msg.bad{color:var(--bad);border-color:var(--bad)}#msg.ok{color:var(--ok);border-color:var(--ok)}
+.msgline{padding:.8rem 1rem;border-radius:.5rem;margin:.8rem 0 0;font-weight:600;border:1px solid var(--line)}.msgline.bad{color:var(--bad);border-color:var(--bad)}.msgline.ok{color:var(--ok);border-color:var(--ok)}
 .tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem}
 .tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
 .tabs button[aria-selected=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
@@ -136,9 +137,11 @@ function checkIdPhone(idv,ph){const i=_dg(idv),p=_np(ph);
 
 let me=null,ms=null,allMs=[],lastEmail='',year=new Date().getFullYear(),uid=null,recovering=false;
 
-function say(t,bad){const m=$('msg');m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t}
+let INL=null;
+function say(t,bad){const m=$('msg');m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t;
+  const e=INL&&$(INL);if(e){e.textContent=t||'';e.className=t?(bad?'bad':'ok'):'';e.hidden=!t;if(t&&e.scrollIntoView)e.scrollIntoView({block:'nearest',behavior:'smooth'})}}
 function friendly(e){if(e&&e.code==='23505')return 'This payment message or transaction code has already been submitted.';return (e&&e.message)||'Something went wrong. Please try again.'}
-async function run(fn){try{say('');await fn()}catch(e){say(friendly(e),true)}}
+async function run(fn){try{say('');await fn()}catch(e){say(friendly(e),true)}finally{INL=null}}
 function showAuth(v){for(const k of ['login','register','forgot','reset'])$('f-'+k).hidden=k!==v;$('auth').hidden=false;$('app').hidden=true;$('logout').hidden=true}
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{say('');showAuth(b.dataset.go)});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
@@ -296,7 +299,7 @@ async function payments(){
    <form id="f-sh"><div class="grid2"><div><label for="sh-m">Method</label><select id="sh-m"><option>M-Pesa</option><option>Bank</option></select></div><div><label for="sh-d">Date paid</label><input id="sh-d" type="date" value="${new Date().toISOString().slice(0,10)}" required></div></div>
    <label for="sh-p">Payment message</label><textarea id="sh-p" rows="4" placeholder="Copy the whole M-Pesa or bank message you received, and paste it here"></textarea><p id="sh-r" class="muted"></p>
    <div id="sh-cw" hidden><label for="sh-c">Transaction code (type it only if we could not read it)</label><input id="sh-c"></div>
-   <div id="sl"></div><p><button type="button" class="ghost" id="sh-add">Add another line</button></p><p id="sh-t"></p><button type="submit">Submit shared payment</button></form></div>`:'';
+   <div id="sl"></div><p><button type="button" class="ghost" id="sh-add">Add another line</button></p><p id="sh-t"></p><button type="submit">Submit shared payment</button><p id="sh-msg" role="status" class="msgline" hidden></p></form></div>`:'';
   $('p-payments').innerHTML=`${howCard}<div class="card"><h2>Submit a payment</h2>
    <p class="muted">Pay first, then enter the details here. An administrator will check and approve it.</p>
    <form id="f-pay"><label for="k">Payment for</label><select id="k">${kopts}</select>
@@ -309,7 +312,7 @@ async function payments(){
    <label for="mth">Method</label><select id="mth"><option>M-Pesa</option><option>Bank</option><option>Cash</option></select>
    <div id="msg-w"><label for="pmsg">Payment message</label><textarea id="pmsg" rows="4" placeholder="Copy the whole M-Pesa or bank message you received, and paste it here"></textarea><p id="msg-r" class="muted"></p></div>
    <div id="man-w" hidden><label for="ref">Transaction code (type it only if we could not read it)</label><input id="ref"></div>
-   <button type="submit">Submit payment</button></form></div>
+   <button type="submit">Submit payment</button><p id="pay-msg" role="status" class="msgline" hidden></p></form></div>
   <div id="recent-pay"></div>${sharedCard}<div class="card"><h2>My payments</h2><div class="scroll"><table><thead><tr><th>Date</th><th>For</th><th>Amount</th><th>Code</th><th>Status</th></tr></thead><tbody>
    ${(p.data||[]).map(x=>`<tr><td>${fdate(x.paid_on)}</td><td>${x.breakdown&&x.breakdown.income_type==='meeting_fine'?'Fine for missing a meeting':x.breakdown&&x.breakdown.income_type==='funeral_arrears'?'Funeral contribution arrears':({monthly:'Monthly',registration:'Registration',reregistration:'Re-registration',reinstatement:'Reinstatement & support'})[x.kind]||'Special'}${x.period_year?' '+x.period_year:''}</td><td>${money(x.amount)}</td><td>${esc(x.reference)}</td><td>${payLabel(x)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">No payments yet.</td></tr>'}
    </tbody></table></div></div>`;
@@ -321,7 +324,7 @@ async function payments(){
   recentCard().then(h=>{const e=$('recent-pay');if(e)e.innerHTML=h});
   if(act)memberShared(ms.number,caseOpts);
   
-  $('f-pay').onsubmit=e=>{e.preventDefault();run(async()=>{
+  $('f-pay').onsubmit=e=>{e.preventDefault();INL='pay-msg';run(async()=>{
     const cash=$('mth').value==='Cash',msg=$('pmsg').value.trim(),k=$('k').value,pm=cash?null:parseMsg(msg);
     if(!cash&&!msg)throw new Error('Please paste the payment message you received.');
     const code=cash?null:((pm&&pm.code)||$('ref').value.trim());if(!cash&&!code)throw new Error('We could not find the transaction code. Please type it in the code box.');
@@ -484,7 +487,7 @@ function memberShared(myNumber,caseOpts){
     L.forEach((l,i)=>{if(l.n)chk(i)});tot()}
   const upd=()=>{const pm=parseMsg($('sh-p').value),ok=!!(pm&&pm.code&&pm.amount),has=!!$('sh-p').value.trim();$('sh-cw').hidden=ok||!has;$('sh-r').textContent=!has?'':ok?`Found: code ${pm.code} and amount KSh ${pm.amount.toLocaleString('en-KE')}.`:'We could not read the code and amount. Please check you pasted the whole message, or type the code below.';tot()};
   $('sh-p').oninput=upd;$('sh-add').onclick=()=>{L.push({n:'',k:'monthly',y:yr,c:'',a:''});draw()};draw();upd();
-  $('f-sh').onsubmit=e=>{e.preventDefault();run(async()=>{
+  $('f-sh').onsubmit=e=>{e.preventDefault();INL='sh-msg';run(async()=>{
     const msg=$('sh-p').value.trim(),pm=parseMsg(msg);if(!msg)throw new Error('Please paste the payment message you received.');
     const code=(pm&&pm.code)||$('sh-c').value.trim();if(!code)throw new Error('We could not find the transaction code. Please type it in the code box.');
     if(L.some(l=>!(l.n||'').trim()||!(+l.a>0)))throw new Error('Enter a membership number and an amount on every line.');
