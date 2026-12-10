@@ -121,3 +121,22 @@ th:not(.vdk-edge *){background:#f2f2f2!important}
 .tabs button:not(.vdk-edge *){background:rgba(20,69,43,.78);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);color:#fff;border:1px solid rgba(255,255,255,.28);box-shadow:none;font-weight:600}
 .tabs button:not(.vdk-edge *):hover{background:rgba(20,69,43,.92)}
 .tabs button[aria-selected=true]:not(.vdk-edge *){background:linear-gradient(180deg,#2a8a57,#1b5e3a);color:#fff;border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.55),0 6px 16px rgba(20,69,43,.45)}
+
+/* ---- Dashboard motion: 3D glow when moving between tabs and scrolling (member + admin) ---- */
+body.app main{perspective:1400px}
+body.app .card.fx-pre{opacity:0;transform:perspective(900px) rotateX(12deg) translateY(26px) scale(.97);transform-origin:50% 0}
+body.app .card.fx-pop{animation:fxPop .7s cubic-bezier(.2,.75,.2,1) both}
+@keyframes fxPop{
+  0%{opacity:0;transform:perspective(900px) rotateX(12deg) translateY(26px) scale(.97);box-shadow:0 0 0 rgba(43,179,160,0)}
+  55%{opacity:1;box-shadow:0 18px 46px rgba(43,179,160,.42),0 0 28px rgba(245,183,0,.28)}
+  100%{opacity:1;transform:perspective(900px) rotateX(0) translateY(0) scale(1)}}
+body.app .card{transition:transform .35s cubic-bezier(.2,.75,.2,1),box-shadow .35s ease}
+@media (hover:hover){
+  body.app .card:hover{transform:perspective(1000px) translateY(-4px) rotateX(1.2deg);box-shadow:0 16px 40px rgba(20,69,43,.28),0 0 26px rgba(43,179,160,.30)}}
+body.app .tabs button{transition:transform .25s cubic-bezier(.2,.75,.2,1),box-shadow .25s ease,background .25s ease}
+@media (hover:hover){body.app .tabs button:hover{transform:translateY(-3px) perspective(400px) rotateX(8deg);box-shadow:0 8px 20px rgba(20,69,43,.35),0 0 16px rgba(43,179,160,.45)}}
+body.app .tabs button[aria-selected=true]{animation:fxTab 2.8s ease-in-out infinite}
+@keyframes fxTab{0%,100%{box-shadow:0 0 0 2px rgba(255,255,255,.55),0 6px 16px rgba(20,69,43,.35),0 0 10px rgba(43,179,160,.35)}50%{box-shadow:0 0 0 2px rgba(255,255,255,.75),0 8px 22px rgba(20,69,43,.45),0 0 24px rgba(245,183,0,.55)}}
+@media (prefers-reduced-motion:reduce){
+  body.app .card.fx-pre{opacity:1;transform:none}body.app .card.fx-pop,body.app .tabs button[aria-selected=true]{animation:none}
+  body.app .card:hover,body.app .tabs button:hover{transform:none}}
