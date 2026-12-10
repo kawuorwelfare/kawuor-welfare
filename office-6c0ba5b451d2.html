@@ -1477,5 +1477,20 @@ function secInputs(){document.querySelectorAll('input:not([type]),input[type=tex
   document.querySelectorAll('input[type=number]').forEach(i=>{if(!i.max)i.max='100000000'})}
 secInputs();{let tm;new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(secInputs,300)}).observe(document.body,{childList:true,subtree:true})}
 </script>
+<script>// One click only: a form can be sent once at a time, so a double tap never records an entry twice.
+(function(){
+  var busy=[];
+  function btns(f){return f.querySelectorAll('button[type=submit],button:not([type])')}
+  function rel(){busy.forEach(function(f){f.__b=0;btns(f).forEach(function(b){if(b.__t!=null){b.textContent=b.__t;b.__t=null}b.disabled=false})});busy=[]}
+  document.addEventListener('submit',function(e){
+    var f=e.target;if(!f||f.tagName!=='FORM')return;
+    if(f.__b){e.preventDefault();e.stopImmediatePropagation();return}
+    f.__b=1;busy.push(f);
+    btns(f).forEach(function(b){b.disabled=true;if(b.__t==null){b.__t=b.textContent;b.textContent='Please wait...'}});
+    setTimeout(function(){if(f.__b)rel()},15000)
+  },true);
+  if(typeof run==='function'){var r0=run;run=async function(fn){try{return await r0(fn)}finally{rel()}}}
+})();
+</script>
 </body>
 </html>
