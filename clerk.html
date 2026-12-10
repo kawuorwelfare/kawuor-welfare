@@ -72,6 +72,23 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <div class="card"><h2>My recent entries</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>From</th><th>For</th><th class="n">KSh</th><th>Status</th></tr></thead><tbody id="mine"></tbody></table></div></div>
 </div>
 </main>
+<script>// Payment method rule: income is paid by Bank; welfare cases are paid by M-Pesa or Cash.
+window.payMeth=function(sel,mode){
+  if(!sel)return;
+  var want=mode==='case'?['M-Pesa','Cash']:mode==='income'?['Bank']:['M-Pesa','Bank','Cash'];
+  var have=Array.prototype.map.call(sel.options,function(o){return o.value||o.text}).join();
+  if(have===want.join())return;
+  var v=sel.value;
+  sel.innerHTML=want.map(function(m){return '<option>'+m+'</option>'}).join('');
+  sel.value=want.indexOf(v)>-1?v:want[0];
+  sel.dispatchEvent(new Event('change'));
+};
+window.payMode=function(kinds){
+  if(!kinds.length)return 'income';
+  var c=kinds.filter(function(k){return k==='special'}).length;
+  return c===kinds.length?'case':c===0?'income':'any';
+};
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
@@ -100,7 +117,7 @@ async function start(){await run(async()=>{
   $('i-case').innerHTML=cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case is open</option>';$('c-year').value=new Date().getFullYear();shDraw();$('p-case').innerHTML=(ca.data||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('')||'<option value="">No case yet</option>';$('p-date').value=today();$('p-date').max=today();if(!$('p-lines').children.length)addP();$('i-date').value=today();$('i-date').max=today();fi();if(!$('i-lines').children.length)addI();$('c-date').value=today();$('c-date').max=today();filter();sync();$('app').hidden=false;await mine();await mineI();await mineP()})}
 const memOpts=()=>'<option value="">Choose member</option>'+[...members].sort((x,y)=>x.full_name.localeCompare(y.full_name)).map(x=>`<option value="${esc(x.member_id)}">${esc(x.full_name)} (${esc(x.number)})${x.status==='active'?'':' - '+esc(x.status)}</option>`).join('');
 function filter(){$('c-who').innerHTML=memOpts()}
-function sync(){const k=$('c-kind').value;if($('c-non').checked&&k!=='special')$('c-kind').value=k;const non=$('c-non').checked&&$('c-kind').value==='special',cash=$('c-meth').value==='Cash';$('c-casew').hidden=$('c-kind').value!=='special';$('c-yw').hidden=$('c-kind').value!=='monthly';$('c-non').parentElement.hidden=$('c-kind').value!=='special';if($('c-kind').value!=='special')$('c-non').checked=false;$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
+function sync(){payMeth($('c-meth'),$('c-kind').value==='special'?'case':'income');const k=$('c-kind').value;if($('c-non').checked&&k!=='special')$('c-kind').value=k;const non=$('c-non').checked&&$('c-kind').value==='special',cash=$('c-meth').value==='Cash';$('c-casew').hidden=$('c-kind').value!=='special';$('c-yw').hidden=$('c-kind').value!=='monthly';$('c-non').parentElement.hidden=$('c-kind').value!=='special';if($('c-kind').value!=='special')$('c-non').checked=false;$('c-mem').hidden=non;$('c-nonw').hidden=!non;$('c-extra').hidden=cash;
   const p=parseMsg($('c-msg').value);$('c-read').textContent=cash||!$('c-msg').value.trim()?'':p.code&&p.amount?`Found: code ${p.code}, amount KSh ${money(p.amount)}`:'Could not read the code and amount. Check the message or type the code.'}
 $('c-non').onchange=sync;$('c-kind').onchange=sync;$('c-meth').onchange=sync;
 $('c-msg').oninput=()=>{sync();const p=parseMsg($('c-msg').value);if(p.code&&!$('c-ref').value)$('c-ref').value=p.code;if(p.amount&&!$('c-amt').value)$('c-amt').value=p.amount};
@@ -154,7 +171,7 @@ $('f-po').onsubmit=e=>{e.preventDefault();run(async()=>{
 
 let SH=[];
 function shNew(){return{m:'',k:'monthly',y:new Date().getFullYear(),c:'',a:''}}
-function shTot(){const sum=SH.reduce((t,l)=>t+(+l.a||0),0),pm=parseMsg($('sh-p').value),cash=$('sh-m').value==='Cash';$('sh-t').innerHTML=`<b>Lines add up to KSh ${money(sum)}</b>${!cash&&pm.amount?` · the message shows KSh ${money(pm.amount)} ${pm.amount===sum?'✓':'(these must match)'}`:''}`}
+function shTot(){payMeth($('sh-m'),payMode(SH.map(l=>l.k)));const sum=SH.reduce((t,l)=>t+(+l.a||0),0),pm=parseMsg($('sh-p').value),cash=$('sh-m').value==='Cash';$('sh-t').innerHTML=`<b>Lines add up to KSh ${money(sum)}</b>${!cash&&pm.amount?` · the message shows KSh ${money(pm.amount)} ${pm.amount===sum?'✓':'(these must match)'}`:''}`}
 function shDraw(){const co='<option value="">Other contribution (no case)</option>'+cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (${esc(x.beneficiary_name)})</option>`).join('');
   $('sh-l').innerHTML=SH.map((l,i)=>`<div style="border-top:1px solid var(--line);margin-top:.6rem;padding-top:.3rem"><label>Member</label><select data-f="m" data-i="${i}">${memOpts()}</select>
   <label>For</label><select data-f="k" data-i="${i}"><option value="monthly">Monthly contribution</option><option value="registration">Registration fee</option><option value="special">Welfare case or other</option></select>

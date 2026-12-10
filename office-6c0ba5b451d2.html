@@ -110,6 +110,23 @@ tr.subt td{font-weight:700;background:rgba(128,128,128,.14)}
   <p><button type="submit">Continue</button> <button type="button" id="pd-x" class="ghost">Cancel</button></p></form></dialog>
 <dialog id="gd" style="max-width:46rem"><h2>Edit shared payment</h2><p class="muted">Change who gets what. The lines must add up to the amount in the payment message.</p><div id="gl"></div><p><button type="button" class="sm ghost" id="gd-add">Add another line</button></p><p id="gd-t"></p><p id="gd-e" style="color:var(--bad);font-weight:600"></p><p><button type="button" id="gd-s">Save changes</button> <button type="button" class="ghost" id="gd-x">Cancel</button></p></dialog>
 <dialog id="msgd"><h2>Payment message</h2><pre id="msgd-t" style="white-space:pre-wrap;word-break:break-word"></pre><p><button type="button" id="msgd-x">Close</button></p></dialog>
+<script>// Payment method rule: income is paid by Bank; welfare cases are paid by M-Pesa or Cash.
+window.payMeth=function(sel,mode){
+  if(!sel)return;
+  var want=mode==='case'?['M-Pesa','Cash']:mode==='income'?['Bank']:['M-Pesa','Bank','Cash'];
+  var have=Array.prototype.map.call(sel.options,function(o){return o.value||o.text}).join();
+  if(have===want.join())return;
+  var v=sel.value;
+  sel.innerHTML=want.map(function(m){return '<option>'+m+'</option>'}).join('');
+  sel.value=want.indexOf(v)>-1?v:want[0];
+  sel.dispatchEvent(new Event('change'));
+};
+window.payMode=function(kinds){
+  if(!kinds.length)return 'income';
+  var c=kinds.filter(function(k){return k==='special'}).length;
+  return c===kinds.length?'case':c===0?'income':'any';
+};
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
@@ -153,7 +170,7 @@ let uid=null,members=[],started=false,editPay=null;
 
 let msgT=null;
 function say(t,bad){const m=$('msg');clearTimeout(msgT);m.textContent=t||'';m.className=t?(bad?'bad':'ok'):'';m.hidden=!t;m.onclick=()=>{m.hidden=true};if(t&&!bad)msgT=setTimeout(()=>{m.hidden=true},9000)}
-function friendly(e){if(e&&e.code==='23503')return 'This case has contributions recorded, so it cannot be deleted. Close it instead.';if(e&&e.code==='23505')return 'That payment message or transaction code has already been recorded.';return (e&&e.message)||'Something went wrong. Please try again.'}
+function friendly(e){if(e&&e.code==='23503')return 'This case has contributions recorded, so it cannot be deleted. Close it instead.';if(e&&e.code==='23505'){const m=String(e.message||'');return /payment_allocations/.test(m)?'This correction could not be applied because of an old database rule on payment allocations. Run W-fix-edit-payment.sql in Supabase, then try again.':'That payment message or transaction code has already been recorded.'}return (e&&e.message)||'Something went wrong. Please try again.'}
 async function run(fn){try{say('');await fn()}catch(e){say(friendly(e),true)}}
 async function rpc(name,args){const{data,error}=await db.rpc(name,args);if(error)throw error;return data}
 function tag(s){const L={reversed:'deleted'};return `<span class="tag t-${esc(s)}">${esc(L[s]||s)}</span>`}
@@ -319,6 +336,7 @@ async function payTab(){
   const memOpts='<option value="">Choose member</option>'+members.filter(m=>m.status==='active').map(m=>`<option value="${esc(m.member_id)}">${esc(m.full_name)} (${esc(m.number)})</option>`).join('');const caseOpts='<option value="">No welfare case</option>'+cs.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('');sharedInit(memOpts,caseOpts);
   const rr=await db.from('contribution_rates').select('rate_type,amount,effective_from');riInit(rr.data||[],so.reregistration_upfront_months||9);
   const sync=()=>{const nm=!$('rm').value;$('nmw').hidden=!nm;$('nm').required=nm;if(nm&&['monthly','registration','reregistration'].includes($('rk').value))$('rk').value='special';$('rcw').hidden=(nm?'special':$('rk').value)!=='special';const ca=$('rmth').value==='Cash';$('rpw').hidden=ca;const ek=$('rk').value;$('ryw').hidden=ek!=='monthly';$('rfw').hidden=ek!=='meeting_fine';const pm=ca?null:parseMsg($('rp').value),ok=!!(pm&&pm.code&&pm.amount),has=!!$('rp').value.trim();$('rrw').hidden=ca||ok||!has;$('rp-r').textContent=ca||!has?'':ok?`Found: code ${pm.code}, amount KSh ${pm.amount.toLocaleString('en-KE')}`:'Could not read the code and amount from this message. Check it, or type the code below.';if(ek==='reregistration'){$('ra').value=reregAmt;$('ra').readOnly=true}else if(pm&&pm.amount){$('ra').value=pm.amount;$('ra').readOnly=true}else{$('ra').readOnly=false}};$('rm').onchange=$('rk').onchange=$('rmth').onchange=$('rp').oninput=sync;sync();
+  const rmM=()=>payMeth($('rmth'),(($('rm').value?$('rk').value:'special')==='special'&&$('rc').value)?'case':'income');['rm','rk','rc'].forEach(i=>$(i)&&$(i).addEventListener('change',rmM));rmM();
   $('f-rec').onsubmit=e=>{e.preventDefault();run(async()=>{const nm=!$('rm').value;if(nm&&$('rk').value==='meeting_fine')throw new Error('Choose the member who is being fined.');
     const cash=$('rmth').value==='Cash',msg=$('rp').value.trim(),pm=cash?null:parseMsg(msg);if(!cash&&!msg)throw new Error('Paste the payment message.');const code=cash?null:((pm&&pm.code)||$('rr').value.trim());if(!cash&&!code)throw new Error('The transaction code could not be read. Type it in the code box.');
     const fine=!nm&&$('rk').value==='meeting_fine';
@@ -1185,7 +1203,7 @@ function lineEditor(host,memOpts,caseOpts,init,onChange){
 function sharedInit(memOpts,caseOpts){
   ME={memOpts,caseOpts};const yr=new Date().getFullYear();
   const mk=k=>({m:'',k,y:yr,c:'',a:''}),parse=()=>$('sh-m').value==='Cash'?null:parseMsg($('sh-p').value);
-  function tot(){const sum=ed.total(),pm=parse();$('sh-t').innerHTML=`<b>Lines add up to KSh ${sum.toLocaleString('en-KE')}</b>${pm&&pm.amount?` · the message shows KSh ${pm.amount.toLocaleString('en-KE')} ${pm.amount===sum?'✓':'✗ these must match'}`:''}`}
+  function tot(){payMeth($('sh-m'),payMode(ed.lines().map(l=>l.kind)));const sum=ed.total(),pm=parse();$('sh-t').innerHTML=`<b>Lines add up to KSh ${sum.toLocaleString('en-KE')}</b>${pm&&pm.amount?` · the message shows KSh ${pm.amount.toLocaleString('en-KE')} ${pm.amount===sum?'✓':'✗ these must match'}`:''}`}
   const ed=lineEditor($('sl'),memOpts,caseOpts,[mk('registration'),mk('monthly')],tot);
   const upd=()=>{const c=$('sh-m').value==='Cash',pm=parse(),ok=!!(pm&&pm.code&&pm.amount),has=!!$('sh-p').value.trim();
     $('sh-mw').hidden=c;$('sh-cw').hidden=c||ok||!has;$('sh-r').textContent=c||!has?'':ok?`Found: code ${pm.code}, amount KSh ${pm.amount.toLocaleString('en-KE')}`:'Could not read the code and amount. Check the message, or type the code below.';tot()};
@@ -1331,7 +1349,7 @@ async function ofTab(){
       await rpc('admin_save_official',{p_slot:o.slot,p_position:x.pos,p_name:x.name,p_phone:x.phone,p_term_start:x.s||null,p_term_end:x.en||null,p_term_no:x.no,p_change_date:chg,p_reason:why});n++}
     say(n?`Saved ${n} position${n>1?'s':''}. Members with an active membership can see them.`:'Nothing was changed.');await ofTab()})}}
 
-function riInit(rates,months){
+function riInit(rates,months){payMeth($('ri-md'),'income');
   const rateOn=(t,d)=>{const r=rates.filter(x=>x.rate_type===t&&x.effective_from<=d).sort((a,b)=>a.effective_from<b.effective_from?1:-1)[0];return r?Number(r.amount):0};
   $('ri-m').innerHTML='<option value="">Choose member</option>'+members.map(m=>`<option value="${esc(m.member_id)}">${esc(m.full_name)}${m.number?' ('+esc(m.number)+')':''}${m.status&&m.status!=='active'?' · '+esc(m.status):''}</option>`).join('');
   const dirty=new Set(),val=id=>+($(id).value)||0,set=(id,v)=>{if(!dirty.has(id))$(id).value=Math.round(Number(v)*100)/100},d0=()=>$('ri-d').value||today();
