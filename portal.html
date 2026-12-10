@@ -25,6 +25,15 @@ button.link{border:0;background:none;color:var(--brand);padding:.3rem 0;text-dec
 form button[type=submit]{margin-top:1rem}
 #msg{padding:.8rem 1rem;border-radius:.5rem;margin:1rem 0;font-weight:600;border:1px solid var(--line);background:var(--surface)}
 #msg.bad{color:var(--bad);border-color:var(--bad)}#msg.ok{color:var(--ok);border-color:var(--ok)}
+.glow{position:relative;margin:1rem 0;border-radius:1.1rem;padding:2px;background:linear-gradient(120deg,#f5b700,#ff7a59,#c850c0,#2bb3a0,#f5b700);background-size:300% 300%;animation:glowmove 6s ease infinite;box-shadow:0 0 18px rgba(245,183,0,.45),0 0 38px rgba(200,80,192,.25)}
+.glow-in{display:flex;gap:.9rem;align-items:center;border-radius:calc(1.1rem - 2px);padding:1rem 1.2rem;background:linear-gradient(135deg,#fffaf0,#f3fbf7)}
+.glow-ic{font-size:1.9rem;line-height:1;animation:glowpulse 2.4s ease-in-out infinite}
+.glow-h{font-family:'Fraunces',Georgia,serif;font-size:1.25rem;font-weight:700;color:#14452b;letter-spacing:.2px}
+.glow-t{color:#2d3b33;margin-top:.15rem;line-height:1.5}
+@keyframes glowmove{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes glowpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.glow,.glow-ic{animation:none}}
+
 .msgline{padding:.8rem 1rem;border-radius:.5rem;margin:.8rem 0 0;font-weight:600;border:1px solid var(--line)}.msgline.bad{color:#b00020;border-color:#b00020;background:#fdecee}.msgline.ok{color:var(--ok);border-color:var(--ok)}.msgline.warn,#msg.warn{color:#5c4400;border-color:#e0a800;background:#fff3bf}#msg.bad{color:#b00020}
 .tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem}
 .tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
@@ -269,7 +278,7 @@ async function overview(){
   let tn='';
   if(ms.status==='active'){try{const t=await db.rpc('my_case_shortfalls');const L=t.error?[]:(t.data||[]);
     if(L.length)tn=`<div class="notice bad"><b>Dear ${first},</b> remember, you did not meet your target for ${L.length===1?'this welfare case':'these welfare cases'}:<ul style="margin:.5rem 0 .5rem 1.2rem">${L.map(c=>`<li>You did not meet your target of ${money(c.required)} for <b>${esc(c.title)}</b> (${esc(c.beneficiary_name)}, ${fdate(c.case_date)}). You contributed ${money(c.paid)}, so ${money(c.shortfall)} is still due.</li>`).join('')}</ul>Please pay it on the Payments tab by choosing "Welfare case or other contribution" and then the case.</div>`}catch(e){}}
-  const hint=ms.status==='active'?`<div class="notice"><b>Tip:</b> you can also pay for months that are not yet due. After your arrears are cleared, any extra amount is kept as an advance and covers your coming months.</div>`:'';
+  const hint=ms.status==='active'?`<div class="glow"><div class="glow-in"><span class="glow-ic" aria-hidden="true">&#10024;</span><div><div class="glow-h">Pay ahead, stay ahead</div><div class="glow-t">You can always pay for the months ahead. Any extra amount is kept as an advance and covers your coming months.</div></div></div></div>`:'';
   $('p-overview').innerHTML=notice+hint+payCard+h+`</div></div>`+await notices();
   const go=y=>{year=Math.min(2100,Math.max(2000,Math.round(+y)||year));overview()};
   $('yr').onchange=e=>go(e.target.value);$('yp').onclick=()=>go(year-1);$('yn').onclick=()=>go(year+1)}
