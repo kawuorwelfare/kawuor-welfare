@@ -1515,6 +1515,28 @@ secInputs();{let tm;new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(sec
   names.forEach(function(n){var f;try{f=eval(n)}catch(e){return}if(typeof f!=='function')return;var busy=null,again=false;
     var w=async function(){if(busy){again=true;return busy}busy=(async function(){try{do{again=false;await f.apply(null,arguments)}while(again)}finally{busy=null}})();return busy};
     try{eval(n+'=w')}catch(e){}})})();
+
+// Red counter: number of payments (and treasurer items) waiting for approval, on the Payments tab and in the browser tab title.
+(function(){
+  var base=document.title.replace(/^\(\d+\)\s*/,'');
+  var st=document.createElement('style');st.textContent='.pbadge{display:inline-block;min-width:1.4em;margin-left:.4em;padding:0 .45em;border-radius:999px;background:#d7263d;color:#fff;font-size:.78em;font-weight:700;line-height:1.5;text-align:center;box-shadow:0 0 0 2px rgba(255,255,255,.8)}';document.head.appendChild(st);
+  async function count(){
+    try{
+      if(typeof db==='undefined'||document.getElementById('app').hidden)return;
+      var a=await db.from('payments').select('id',{count:'exact',head:true}).eq('status','pending');
+      var b=await db.rpc('admin_clerk_items');
+      var n=(a.count||0)+((!b.error&&b.data)?b.data.length:0);
+      var tab=document.querySelector('[data-tab="pay"]');
+      if(tab){var e=tab.querySelector('.pbadge');if(n>0){if(!e){e=document.createElement('span');e.className='pbadge';tab.appendChild(e)}e.textContent=n;e.setAttribute('aria-label',n+' waiting for approval')}else if(e)e.remove()}
+      document.title=(n>0?'('+n+') ':'')+base;
+    }catch(e){}
+  }
+  window.pendCount=count;
+  setInterval(count,60000);
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')count()});
+  document.addEventListener('click',function(e){if(e.target.closest('.tabs,form'))setTimeout(count,1500)});
+  setTimeout(count,2500);
+})();
 </script>
 </body>
 </html>
