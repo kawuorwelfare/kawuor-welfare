@@ -588,17 +588,92 @@ async function anaTab(){
   const d=r.data,M=d.months.map(x=>x.m),L=M.map(anaLab),col=k=>d.months.map(x=>Number(x[k])),
     dueT=col('due').reduce((a,b)=>a+b,0),paidT=col('paid').reduce((a,b)=>a+b,0),rate=dueT?Math.round(paidT/dueT*1000)/10:0,
     tot=d.months.reduce((a,x)=>a+Number(x.monthly)+Number(x.other),0),caseT=d.months.reduce((a,x)=>a+Number(x.case_money),0),mine=col('mine').reduce((a,b)=>a+b,0);
-  const S=(l,v,s)=>`<div class="stat"><small>${l}</small><b>${v}</b>${s?`<small>${s}</small>`:''}</div>`;
-  box.innerHTML=`<div class="card"><h2>Group summary</h2><p class="muted">How the group is doing as a whole. These are group totals only. No member's name or personal figures are shown.</p>
-   <form id="f-an" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:end"><div><label for="an-f">From month</label><input id="an-f" type="month" value="${f0}" max="${cur}"></div><div><label for="an-t">To month</label><input id="an-t" type="month" value="${f1}" max="${cur}"></div><button type="submit">Show</button></form></div>
-  <div class="card"><div class="stats">${S('Group income',money(tot),'monthly dues, registration and other')}${S('Welfare case money',money(caseT),'collected for bereaved families')}${S('Monthly dues paid',rate+'%','of what was due')}${S('Active members',d.active)}${S('Joined in period',col('joined').reduce((a,b)=>a+b,0))}${S('You contributed',money(mine),'in this period')}</div></div>
-  <div class="card"><h2>Money received each month</h2>${anaBars(L,[{n:'Monthly contributions',c:ANA_COL[0],v:col('monthly')},{n:'Welfare case money',c:ANA_COL[3],v:col('case_money')},{n:'Registration and other',c:ANA_COL[1],v:col('other')}])}</div>
-  <div class="card"><h2>Share of monthly dues that were paid</h2>${anaBars(L,[{n:'Paid %',c:ANA_COL[0],v:d.months.map(x=>Number(x.due)?Math.round(Number(x.paid)/Number(x.due)*100):0)}],v=>Math.round(v)+'%')}</div>
-  <div class="card"><h2>Your own contributions each month</h2>${anaBars(L,[{n:'You paid',c:ANA_COL[0],v:col('mine')}])}</div>
-  <div class="card"><h2>Members joining and leaving</h2>${anaBars(L,[{n:'Joined',c:ANA_COL[0],v:col('joined')},{n:'Left',c:ANA_COL[2],v:col('left')}],v=>Math.round(v).toLocaleString('en-KE'))}</div>
-  <div class="card"><h2>Welfare cases in this period</h2>${d.cases.length?`<div class="scroll"><table><thead><tr><th>Case</th><th>Status</th><th class="n">Collected</th><th class="n">Paid out</th></tr></thead><tbody>${d.cases.map(c=>`<tr><td style="white-space:normal">${esc(c.title)} (${esc(c.beneficiary)})</td><td>${esc(c.status)}</td><td class="n">${money(c.collected)}</td><td class="n">${money(c.disbursed)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No welfare case started in this period.</p>'}</div>`;
+  const K=(l,v,s,c)=>`<div class="an-k" style="--c:${c}"><small>${l}</small><b>${v}</b><small>${s||'&nbsp;'}</small></div>`;
+  const joinT=col('joined').reduce((a,b)=>a+b,0),leftT=col('left').reduce((a,b)=>a+b,0),cs=d.cases.slice(0,12);
+  const mser=[{n:'Monthly contributions',c:AK.col[0],v:col('monthly')},{n:'Welfare case money',c:AK.col[3],v:col('case_money')},{n:'Registration and other',c:AK.col[1],v:col('other')}];
+  box.innerHTML=`<div class="an-wrap" id="an-wrap">
+   <div class="an-bar"><h2>Group summary</h2><span class="an-note">Group totals only. No member's name or personal figures.</span>
+    <form id="f-an"><label for="an-f">From</label><input id="an-f" type="month" value="${f0}" max="${cur}"><label for="an-t">To</label><input id="an-t" type="month" value="${f1}" max="${cur}"><button type="submit">Show</button></form></div>
+   <div class="an-kpis">${K('Group income',money(tot),'dues, registration, other','#2a9d8f')}${K('Welfare case money',money(caseT),'for bereaved families','#5b7db1')}${K('Dues paid',rate+'%','of what was due','#8ab17d')}${K('Active members',d.active,'+'+joinT+' joined · −'+leftT+' left','#e9c46a')}${K('You contributed',money(mine),'in this period','#e76f51')}</div>
+   <div class="an-grid">
+    <div class="an-c sp6"><h3>Money received each month</h3><div class="an-ch" id="ak1"></div>${AK.legend(mser)}</div>
+    <div class="an-c sp3"><h3>Share of monthly dues paid</h3><div class="an-ch" id="ak2"></div></div>
+    <div class="an-c sp3"><h3>Your own contributions</h3><div class="an-ch" id="ak3"></div></div>
+    <div class="an-c sp4"><h3>Members joining and leaving</h3><div class="an-ch" id="ak4"></div>${AK.legend([{n:'Joined',c:AK.col[0]},{n:'Left',c:AK.col[2]}])}</div>
+    <div class="an-c sp8"><h3>Welfare cases <small style="font-weight:400;color:#6b7a72">(KSh)</small></h3><div class="an-list">${cs.length?`<table><thead><tr><th>Case</th><th>Status</th><th class="n">Collected</th><th class="n">Paid out</th><th>Used</th></tr></thead><tbody>${cs.map(c=>{const col=Number(c.collected||0),o=Number(c.paid_out??c.disbursed??0),pc=col?Math.min(100,Math.round(o/col*100)):0;return`<tr><td style="white-space:normal">${esc(c.title)}<br><span class="muted">Beneficiary: ${esc(c.beneficiary)}</span></td><td>${esc(c.status)}</td><td class="n">${col.toLocaleString('en-KE')}</td><td class="n">${o.toLocaleString('en-KE')}</td><td><div class="an-pb" title="${pc}% used"><i style="width:${pc}%"></i></div></td></tr>`}).join('')}</tbody></table>`:'<p class="muted">No welfare case in this period.</p>'}</div></div>
+   </div></div>`;
+  AK.mount($('an-wrap'),[['ak1',h=>AK.stacked(h,L,mser)],['ak2',h=>AK.line(h,L,d.months.map(x=>Number(x.due)?Math.round(Number(x.paid)/Number(x.due)*100):0),v=>Math.round(v)+'%',100)],['ak3',h=>AK.stacked(h,L,[{n:'You paid',c:AK.col[0],v:col('mine')}])],['ak4',h=>AK.groups(h,L,[{n:'Joined',c:AK.col[0],v:col('joined')},{n:'Left',c:AK.col[2],v:col('left')}],v=>String(Math.round(v)),true)]]);
   $('f-an').onsubmit=e=>{e.preventDefault();anaB=false;anaTab()};
   }catch(e){say(e.message||'Could not load.',true);box.innerHTML=''}finally{anaB=false}}
+/* ---------- Dashboard kit: compact charts that fit on one screen ---------- */
+(function(){
+  var css=document.createElement('style');css.textContent=`
+.an-wrap{display:flex;flex-direction:column;gap:.7rem}
+.an-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;padding:.55rem .9rem;border-radius:.9rem;background:linear-gradient(135deg,rgba(20,69,43,.92),rgba(30,110,84,.9));color:#fff}
+.an-bar h2{margin:0;font-size:1.15rem;color:#fff;font-family:'Fraunces',Georgia,serif}
+.an-bar form{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-left:auto}
+.an-bar label{margin:0;color:#e8f5ee;font-size:.8rem}
+.an-bar input{width:auto;padding:.3rem .5rem;margin:0}
+.an-bar button{padding:.35rem .9rem;margin:0;background:#f5b700;color:#2b2100;border-color:#f5b700}
+.an-bar .an-note{color:#cfe9db;font-size:.78rem}
+.an-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem}
+.an-k{border-radius:.9rem;padding:.55rem .85rem;background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.7));border-top:4px solid var(--c,#2a9d8f);box-shadow:0 6px 16px rgba(20,69,43,.13),inset 0 1px 0 #fff}
+.an-k small{display:block;color:#5b6b62;font-size:.74rem;line-height:1.2}
+.an-k b{display:block;font-family:'Fraunces',Georgia,serif;font-size:1.32rem;line-height:1.25;color:#14452b}
+.an-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.6rem}
+.an-c{display:flex;flex-direction:column;min-height:0;border-radius:.9rem;padding:.55rem .8rem;background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.72));box-shadow:0 8px 20px rgba(20,69,43,.14),inset 0 1px 0 #fff}
+.an-c h3{margin:0 0 .25rem;font-size:.88rem;color:#14452b;font-family:Inter,system-ui,sans-serif;font-weight:700;letter-spacing:.2px}
+.an-ch{flex:1;min-height:0;position:relative}
+.an-leg{display:flex;flex-wrap:wrap;gap:.1rem .7rem;font-size:.72rem;color:#4a5a52;margin-top:.15rem}
+.an-leg i{display:inline-block;width:.6rem;height:.6rem;border-radius:2px;margin-right:.25rem;vertical-align:-1px}
+.an-list{overflow:auto;flex:1;min-height:0}
+.an-list table{font-size:.8rem}.an-list td.n,.an-list th.n{white-space:nowrap}
+.an-pb{height:.45rem;border-radius:99px;background:#e5ece8;overflow:hidden;min-width:60px}.an-pb i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2a9d8f,#8ab17d)}
+.sp3{grid-column:span 3}.sp4{grid-column:span 4}.sp5{grid-column:span 5}.sp6{grid-column:span 6}.sp8{grid-column:span 8}.sp2{grid-column:span 2}
+@media (min-width:1000px){.an-grid{flex:1;min-height:0;grid-template-rows:minmax(0,1.15fr) minmax(0,1fr)}}
+@media (max-width:999px){.an-grid{grid-template-columns:1fr}.an-grid>.an-c{grid-column:auto!important}.an-ch{flex:none;height:230px}.an-list{max-height:320px}.an-bar form{margin-left:0}}
+`;document.head.appendChild(css);
+  var COL=['#2a9d8f','#e9c46a','#e76f51','#5b7db1','#8ab17d'];
+  function nice(mx){if(mx<=0)return 1;var p=Math.pow(10,Math.floor(Math.log10(mx))),n=mx/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p}
+  function short(v){var a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(1).replace('.0','')+'M':a>=1e3?(v/1e3).toFixed(a>=1e4?0:1).replace('.0','')+'k':String(Math.round(v))}
+  function sz(h){var r=h.getBoundingClientRect();return[Math.max(140,Math.floor(r.width)),Math.max(100,Math.floor(r.height))]}
+  function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
+  function axes(W,H,L,R,T,B,mx,fmt,labels,n,pos){
+    var g='',pw=W-L-R,ph=H-T-B,i;
+    for(i=0;i<=4;i++){var y=T+ph*(1-i/4);g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#dfe7e2" stroke-width="1"/><text x="'+(L-5)+'" y="'+(y+3.5)+'" text-anchor="end" font-size="10" fill="#6b7a72">'+fmt(mx*i/4)+'</text>'}
+    var step=Math.ceil(n/Math.max(2,Math.floor(pw/44)));
+    labels.forEach(function(lb,k){if(k%step===0)g+='<text x="'+(pos?pos(k):L+pw/n*k+pw/n/2)+'" y="'+(H-6)+'" text-anchor="middle" font-size="10" fill="#6b7a72">'+esc(lb)+'</text>'});
+    return g}
+  function defs(id,series){return '<defs>'+series.map(function(s,k){return '<linearGradient id="'+id+'g'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+s.c+'"/><stop offset="1" stop-color="'+s.c+'" stop-opacity=".7"/></linearGradient>'}).join('')+'</defs>'}
+  var AK={col:COL,short:short,esc:esc,
+    stacked:function(h,labels,series,fmt){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],L=40,R=6,T=8,B=20,n=labels.length,pw=W-L-R,ph=H-T-B,
+      tot=labels.map(function(_,i){return series.reduce(function(a,q){return a+(q.v[i]||0)},0)}),mx=nice(Math.max.apply(null,tot.concat([1]))),bw=Math.max(3,Math.min(32,pw/n*.62)),g=defs(h.id,series)+axes(W,H,L,R,T,B,mx,fmt,labels,n);
+      labels.forEach(function(lb,i){var x=L+pw/n*i+(pw/n-bw)/2,y=T+ph;series.forEach(function(q,k){var hh=(q.v[i]||0)/mx*ph;if(hh>0){y-=hh;g+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+Math.max(1,hh)+'" rx="2" fill="url(#'+h.id+'g'+k+')"><title>'+esc(lb+' · '+q.n+': '+fmt(q.v[i]))+'</title></rect>'}})});
+      h.innerHTML='<svg width="'+W+'" height="'+H+'" role="img">'+g+'</svg>'},
+    groups:function(h,labels,series,fmt,ints){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],L=40,R=6,T=8,B=20,n=labels.length,pw=W-L-R,ph=H-T-B,k=series.length,
+      mx=(function(m){return ints?Math.max(4,Math.ceil(m/4)*4):nice(m)})(Math.max.apply(null,[1].concat(series.map(function(q){return Math.max.apply(null,q.v.concat([0]))})))),bw=Math.max(2,Math.min(18,pw/n*.7/k)),g=defs(h.id,series)+axes(W,H,L,R,T,B,mx,fmt,labels,n);
+      labels.forEach(function(lb,i){var x0=L+pw/n*i+(pw/n-bw*k)/2;series.forEach(function(q,j){var hh=(q.v[i]||0)/mx*ph;if(hh>0)g+='<rect x="'+(x0+bw*j)+'" y="'+(T+ph-hh)+'" width="'+(bw-1)+'" height="'+Math.max(1,hh)+'" rx="2" fill="url(#'+h.id+'g'+j+')"><title>'+esc(lb+' · '+q.n+': '+fmt(q.v[i]))+'</title></rect>'})});
+      h.innerHTML='<svg width="'+W+'" height="'+H+'" role="img">'+g+'</svg>'},
+    line:function(h,labels,vals,fmt,max){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],L=40,R=10,T=8,B=20,n=labels.length,pw=W-L-R,ph=H-T-B,mx=max||nice(Math.max.apply(null,vals.concat([1]))),
+      px=function(i){return L+(n>1?pw*i/(n-1):pw/2)},py=function(v){return T+ph*(1-Math.min(v,mx)/mx)},pts=vals.map(function(v,i){return px(i)+','+py(v)}),
+      g='<defs><linearGradient id="'+h.id+'a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a9d8f" stop-opacity=".45"/><stop offset="1" stop-color="#2a9d8f" stop-opacity=".02"/></linearGradient></defs>'+axes(W,H,L,R,T,B,mx,fmt,labels,n,px);
+      g+='<polygon points="'+px(0)+','+(T+ph)+' '+pts.join(' ')+' '+px(n-1)+','+(T+ph)+'" fill="url(#'+h.id+'a)"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="#2a9d8f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      vals.forEach(function(v,i){g+='<circle cx="'+px(i)+'" cy="'+py(v)+'" r="'+(n>14?2:3.2)+'" fill="#fff" stroke="#2a9d8f" stroke-width="2"><title>'+esc(labels[i]+': '+fmt(v))+'</title></circle>'});
+      h.innerHTML='<svg width="'+W+'" height="'+H+'" role="img">'+g+'</svg>'},
+    donut:function(h,rows,fmt,centre){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],nar=W<270,d=Math.max(70,nar?Math.min(H-100,W-24):Math.min(H-4,W*.5)),r=d/2-d*.09,sw=d*.17,C=2*Math.PI*r,tot=rows.reduce(function(a,x){return a+x.v},0)||1,off=0,g='';
+      rows.forEach(function(x){var len=x.v/tot*C;if(x.v>0){g+='<circle cx="'+d/2+'" cy="'+d/2+'" r="'+r+'" fill="none" stroke="'+x.c+'" stroke-width="'+sw+'" stroke-dasharray="'+Math.max(0,len-1.5)+' '+(C-Math.max(0,len-1.5))+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 '+d/2+' '+d/2+')"><title>'+esc(x.n+': '+fmt(x.v))+'</title></circle>'}off+=len});
+      g+='<text x="'+d/2+'" y="'+(d/2-1)+'" text-anchor="middle" font-size="'+(d*.15)+'" font-weight="700" fill="#14452b" font-family="Fraunces,Georgia,serif">'+esc(centre!=null?centre:fmt(tot))+'</text><text x="'+d/2+'" y="'+(d/2+d*.12)+'" text-anchor="middle" font-size="'+(d*.075)+'" fill="#6b7a72">total</text>';
+      h.innerHTML='<div style="display:flex;'+(nar?'flex-direction:column;justify-content:center;':'')+'align-items:center;gap:.4rem .7rem;height:100%"><svg width="'+d+'" height="'+d+'" style="flex:none" role="img">'+g+'</svg><div style="'+(nar?'width:100%':'flex:1;min-width:0')+';font-size:.76rem">'+
+        rows.map(function(x){return '<div style="display:flex;align-items:center;gap:.35rem;margin:.18rem 0"><i style="flex:none;width:.65rem;height:.65rem;border-radius:3px;background:'+x.c+'"></i><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.n)+'">'+esc(x.n)+'</span><b>'+esc(fmt(x.v))+'</b></div>'}).join('')+'</div></div>'},
+    legend:function(series){return '<div class="an-leg">'+series.map(function(q){return '<span><i style="background:'+q.c+'"></i>'+esc(q.n)+'</span>'}).join('')+'</div>'},
+    mount:function(wrap,jobs){
+      function fit(){if(window.innerWidth>=1000){var t=wrap.getBoundingClientRect().top;wrap.style.height=Math.max(560,window.innerHeight-t-14)+'px'}else wrap.style.height=''}
+      function draw(){fit();jobs.forEach(function(j){var h=document.getElementById(j[0]);if(h)try{j[1](h)}catch(e){h.textContent=''}})}
+      draw();requestAnimationFrame(draw);
+      if(window.__akr)removeEventListener('resize',window.__akr);var t;window.__akr=function(){clearTimeout(t);t=setTimeout(function(){if(document.body.contains(wrap)&&wrap.offsetParent!==null)draw()},120)};addEventListener('resize',window.__akr)}
+  };
+  window.AK=AK;
+})();
 </script>
 <!-- Kawuor Welfare Assistant (Botpress chat bubble) -->
 <link rel="stylesheet" href="https://vdk-viber-runtime-prod.bot.botpress.host/edge/webchat.css" />
