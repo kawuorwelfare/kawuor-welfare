@@ -23,13 +23,16 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <body class="app">
 <div id="msg" hidden role="status"></div>
 <header><div class="wrap"><h1>Chairman: view only</h1><span><button id="refresh" class="ghost" hidden>Refresh</button> <button id="logout" class="ghost" hidden>Log out</button></span></div></header>
-<main class="wrap" style="max-width:64rem">
+<main class="wrap" style="max-width:84rem">
 <form id="f-login" class="card" hidden><h2>Log in</h2>
 <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required>
 <label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password" required>
 <button type="submit">Log in</button></form>
 <form id="f-mfa" class="card" hidden><h2>Enter your authenticator code</h2><p class="muted">Administrators confirm with the 6-digit code from their authenticator app.</p><label for="m-code">6-digit code</label><input id="m-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><button type="submit">Confirm</button></form>
 <div id="app" hidden>
+<div style="display:flex;gap:.5rem;margin:.8rem 0 0"><button type="button" id="t-ana">Analytics</button><button type="button" id="t-rec" class="ghost">Members and cases</button></div>
+<div id="v-ana"><div id="ana-box"></div></div>
+<div id="v-rec" hidden>
 <div class="card"><h2>Overview</h2><p class="muted">This page is for viewing only. Nothing here can be changed.</p><div id="stats" style="display:flex;gap:1rem;flex-wrap:wrap"></div></div>
 <div class="card"><h2>Recent transactions</h2><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Paid by</th><th>For</th><th>Method</th><th class="n">Amount</th></tr></thead><tbody id="rrows"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody></table></div></div>
 <div class="card"><h2>Members</h2>
@@ -39,10 +42,82 @@ form button[type=submit]{margin-top:1rem}.muted{color:var(--muted);font-size:.9r
 <div class="card"><h2>Welfare cases</h2><p class="muted">Open and closed cases. Tap a case to see who contributed and how the money was used.</p>
 <div style="overflow-x:auto"><table><thead><tr><th>Case</th><th>Date</th><th>Status</th><th class="n">Target</th><th class="n">Collected</th><th class="n">Paid out</th><th class="n">Balance</th></tr></thead><tbody id="crows"></tbody></table></div></div>
 <div class="card" id="cd" hidden></div>
-</div>
+</div></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
+<script>
+/* ---------- Dashboard kit: compact charts that fit on one screen ---------- */
+(function(){
+  var css=document.createElement('style');css.textContent=`
+.an-wrap{display:flex;flex-direction:column;gap:.7rem}
+.an-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;padding:.55rem .9rem;border-radius:.9rem;background:linear-gradient(135deg,rgba(20,69,43,.92),rgba(30,110,84,.9));color:#fff}
+.an-bar h2{margin:0;font-size:1.15rem;color:#fff;font-family:'Fraunces',Georgia,serif}
+.an-bar form{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-left:auto}
+.an-bar label{margin:0;color:#e8f5ee;font-size:.8rem}
+.an-bar input{width:auto;padding:.3rem .5rem;margin:0}
+.an-bar button{padding:.35rem .9rem;margin:0;background:#f5b700;color:#2b2100;border-color:#f5b700}
+.an-bar .an-note{color:#cfe9db;font-size:.78rem}
+.an-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem}
+.an-k{border-radius:.9rem;padding:.55rem .85rem;background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.7));border-top:4px solid var(--c,#2a9d8f);box-shadow:0 6px 16px rgba(20,69,43,.13),inset 0 1px 0 #fff}
+.an-k small{display:block;color:#5b6b62;font-size:.74rem;line-height:1.2}
+.an-k b{display:block;font-family:'Fraunces',Georgia,serif;font-size:1.32rem;line-height:1.25;color:#14452b}
+.an-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.6rem}
+.an-c{display:flex;flex-direction:column;min-height:0;border-radius:.9rem;padding:.55rem .8rem;background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.72));box-shadow:0 8px 20px rgba(20,69,43,.14),inset 0 1px 0 #fff}
+.an-c h3{margin:0 0 .25rem;font-size:.88rem;color:#14452b;font-family:Inter,system-ui,sans-serif;font-weight:700;letter-spacing:.2px}
+.an-ch{flex:1;min-height:0;position:relative}
+.an-leg{display:flex;flex-wrap:wrap;gap:.1rem .7rem;font-size:.72rem;color:#4a5a52;margin-top:.15rem}
+.an-leg i{display:inline-block;width:.6rem;height:.6rem;border-radius:2px;margin-right:.25rem;vertical-align:-1px}
+.an-list{overflow:auto;flex:1;min-height:0}
+.an-list table{font-size:.8rem}.an-list td.n,.an-list th.n{white-space:nowrap}
+.an-pb{height:.45rem;border-radius:99px;background:#e5ece8;overflow:hidden;min-width:60px}.an-pb i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2a9d8f,#8ab17d)}
+.sp3{grid-column:span 3}.sp4{grid-column:span 4}.sp5{grid-column:span 5}.sp6{grid-column:span 6}.sp8{grid-column:span 8}.sp12{grid-column:span 12}.sp2{grid-column:span 2}
+@media (min-width:1000px){.an-grid{flex:1;min-height:0;grid-template-rows:minmax(0,1.15fr) minmax(0,1fr)}}
+@media (max-width:999px){.an-grid{grid-template-columns:1fr}.an-grid>.an-c{grid-column:auto!important}.an-ch{flex:none;height:230px}.an-list{max-height:320px}.an-bar form{margin-left:0}}
+`;document.head.appendChild(css);
+  var COL=['#2a9d8f','#e9c46a','#e76f51','#5b7db1','#8ab17d'];
+  function nice(mx){if(mx<=0)return 1;var p=Math.pow(10,Math.floor(Math.log10(mx))),n=mx/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p}
+  function short(v){var a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(1).replace('.0','')+'M':a>=1e3?(v/1e3).toFixed(a>=1e4?0:1).replace('.0','')+'k':String(Math.round(v))}
+  function sz(h){var r=h.getBoundingClientRect();return[Math.max(140,Math.floor(r.width)),Math.max(100,Math.floor(r.height))]}
+  function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
+  function axes(W,H,L,R,T,B,mx,fmt,labels,n,pos){
+    var g='',pw=W-L-R,ph=H-T-B,i;
+    for(i=0;i<=4;i++){var y=T+ph*(1-i/4);g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#dfe7e2" stroke-width="1"/><text x="'+(L-5)+'" y="'+(y+3.5)+'" text-anchor="end" font-size="10" fill="#6b7a72">'+fmt(mx*i/4)+'</text>'}
+    var step=Math.ceil(n/Math.max(2,Math.floor(pw/44)));
+    labels.forEach(function(lb,k){if(k%step===0)g+='<text x="'+(pos?pos(k):L+pw/n*k+pw/n/2)+'" y="'+(H-6)+'" text-anchor="middle" font-size="10" fill="#6b7a72">'+esc(lb)+'</text>'});
+    return g}
+  function defs(id,series){return '<defs>'+series.map(function(s,k){return '<linearGradient id="'+id+'g'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+s.c+'"/><stop offset="1" stop-color="'+s.c+'" stop-opacity=".7"/></linearGradient>'}).join('')+'</defs>'}
+  var AK={col:COL,short:short,esc:esc,
+    stacked:function(h,labels,series,fmt){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],L=40,R=6,T=8,B=20,n=labels.length,pw=W-L-R,ph=H-T-B,
+      tot=labels.map(function(_,i){return series.reduce(function(a,q){return a+(q.v[i]||0)},0)}),mx=nice(Math.max.apply(null,tot.concat([1]))),bw=Math.max(3,Math.min(32,pw/n*.62)),g=defs(h.id,series)+axes(W,H,L,R,T,B,mx,fmt,labels,n);
+      labels.forEach(function(lb,i){var x=L+pw/n*i+(pw/n-bw)/2,y=T+ph;series.forEach(function(q,k){var hh=(q.v[i]||0)/mx*ph;if(hh>0){y-=hh;g+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+Math.max(1,hh)+'" rx="2" fill="url(#'+h.id+'g'+k+')"><title>'+esc(lb+' · '+q.n+': '+fmt(q.v[i]))+'</title></rect>'}})});
+      h.innerHTML='<svg width="'+W+'" height="'+H+'" role="img">'+g+'</svg>'},
+    groups:function(h,labels,series,fmt,ints){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],L=40,R=6,T=8,B=20,n=labels.length,pw=W-L-R,ph=H-T-B,k=series.length,
+      mx=(function(m){return ints?Math.max(4,Math.ceil(m/4)*4):nice(m)})(Math.max.apply(null,[1].concat(series.map(function(q){return Math.max.apply(null,q.v.concat([0]))})))),bw=Math.max(2,Math.min(18,pw/n*.7/k)),g=defs(h.id,series)+axes(W,H,L,R,T,B,mx,fmt,labels,n);
+      labels.forEach(function(lb,i){var x0=L+pw/n*i+(pw/n-bw*k)/2;series.forEach(function(q,j){var hh=(q.v[i]||0)/mx*ph;if(hh>0)g+='<rect x="'+(x0+bw*j)+'" y="'+(T+ph-hh)+'" width="'+(bw-1)+'" height="'+Math.max(1,hh)+'" rx="2" fill="url(#'+h.id+'g'+j+')"><title>'+esc(lb+' · '+q.n+': '+fmt(q.v[i]))+'</title></rect>'})});
+      h.innerHTML='<svg width="'+W+'" height="'+H+'" role="img">'+g+'</svg>'},
+    line:function(h,labels,vals,fmt,max){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],L=40,R=10,T=8,B=20,n=labels.length,pw=W-L-R,ph=H-T-B,mx=max||nice(Math.max.apply(null,vals.concat([1]))),
+      px=function(i){return L+(n>1?pw*i/(n-1):pw/2)},py=function(v){return T+ph*(1-Math.min(v,mx)/mx)},pts=vals.map(function(v,i){return px(i)+','+py(v)}),
+      g='<defs><linearGradient id="'+h.id+'a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a9d8f" stop-opacity=".45"/><stop offset="1" stop-color="#2a9d8f" stop-opacity=".02"/></linearGradient></defs>'+axes(W,H,L,R,T,B,mx,fmt,labels,n,px);
+      g+='<polygon points="'+px(0)+','+(T+ph)+' '+pts.join(' ')+' '+px(n-1)+','+(T+ph)+'" fill="url(#'+h.id+'a)"/><polyline points="'+pts.join(' ')+'" fill="none" stroke="#2a9d8f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>';
+      vals.forEach(function(v,i){g+='<circle cx="'+px(i)+'" cy="'+py(v)+'" r="'+(n>14?2:3.2)+'" fill="#fff" stroke="#2a9d8f" stroke-width="2"><title>'+esc(labels[i]+': '+fmt(v))+'</title></circle>'});
+      h.innerHTML='<svg width="'+W+'" height="'+H+'" role="img">'+g+'</svg>'},
+    donut:function(h,rows,fmt,centre){fmt=fmt||short;var s=sz(h),W=s[0],H=s[1],nar=W<270,d=Math.max(70,nar?Math.min(H-100,W-24):Math.min(H-4,W*.5)),r=d/2-d*.09,sw=d*.17,C=2*Math.PI*r,tot=rows.reduce(function(a,x){return a+x.v},0)||1,off=0,g='';
+      rows.forEach(function(x){var len=x.v/tot*C;if(x.v>0){g+='<circle cx="'+d/2+'" cy="'+d/2+'" r="'+r+'" fill="none" stroke="'+x.c+'" stroke-width="'+sw+'" stroke-dasharray="'+Math.max(0,len-1.5)+' '+(C-Math.max(0,len-1.5))+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 '+d/2+' '+d/2+')"><title>'+esc(x.n+': '+fmt(x.v))+'</title></circle>'}off+=len});
+      g+='<text x="'+d/2+'" y="'+(d/2-1)+'" text-anchor="middle" font-size="'+(d*.15)+'" font-weight="700" fill="#14452b" font-family="Fraunces,Georgia,serif">'+esc(centre!=null?centre:fmt(tot))+'</text><text x="'+d/2+'" y="'+(d/2+d*.12)+'" text-anchor="middle" font-size="'+(d*.075)+'" fill="#6b7a72">total</text>';
+      h.innerHTML='<div style="display:flex;'+(nar?'flex-direction:column;justify-content:center;':'')+'align-items:center;gap:.4rem .7rem;height:100%"><svg width="'+d+'" height="'+d+'" style="flex:none" role="img">'+g+'</svg><div style="'+(nar?'width:100%':'flex:1;min-width:0')+';font-size:.76rem">'+
+        rows.map(function(x){return '<div style="display:flex;align-items:center;gap:.35rem;margin:.18rem 0"><i style="flex:none;width:.65rem;height:.65rem;border-radius:3px;background:'+x.c+'"></i><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.n)+'">'+esc(x.n)+'</span><b>'+esc(fmt(x.v))+'</b></div>'}).join('')+'</div></div>'},
+    legend:function(series){return '<div class="an-leg">'+series.map(function(q){return '<span><i style="background:'+q.c+'"></i>'+esc(q.n)+'</span>'}).join('')+'</div>'},
+    mount:function(wrap,jobs){
+      function fit(){if(window.innerWidth>=1000){var t=wrap.getBoundingClientRect().top;wrap.style.height=Math.max(560,window.innerHeight-t-14)+'px'}else wrap.style.height=''}
+      function draw(){fit();jobs.forEach(function(j){var h=document.getElementById(j[0]);if(h)try{j[1](h)}catch(e){h.textContent=''}})}
+      draw();requestAnimationFrame(draw);
+      if(window.__akr)removeEventListener('resize',window.__akr);var t;window.__akr=function(){clearTimeout(t);t=setTimeout(function(){if(document.body.contains(wrap)&&wrap.offsetParent!==null)draw()},120)};addEventListener('resize',window.__akr)}
+  };
+  window.AK=AK;
+})();
+
+</script>
 <script>
 const $=i=>document.getElementById(i),db=supabase.createClient(KAWUOR_CONFIG.url,KAWUOR_CONFIG.anonKey,{auth:{storageKey:'kw-chairman-session'}});
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=v=>'KSh '+Number(v||0).toLocaleString('en-KE'),
@@ -55,6 +130,37 @@ $('logout').onclick=()=>db.auth.signOut();
 $('f-mfa').onsubmit=e=>{e.preventDefault();run(async()=>{const f=await db.auth.mfa.listFactors();if(f.error)throw f.error;const t=(f.data.totp||[])[0];if(!t)throw new Error('No authenticator is set up for this account.');
   const r=await db.auth.mfa.challengeAndVerify({factorId:t.id,code:$('m-code').value.trim()});if(r.error)throw new Error('That code is not correct. Try the newest code.');$('f-mfa').hidden=true;$('m-code').value='';await start()})};
 $('refresh').onclick=()=>run(load);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],CATS=[['monthly','Monthly contributions'],['registration','Registration'],['reinstatement','Reinstatement'],['case_money','Welfare case money'],['other','Other']];
+let anaMode='m',anaLoaded=false;
+function showTab(t){$('v-ana').hidden=t!=='ana';$('v-rec').hidden=t!=='rec';$('t-ana').className=t==='ana'?'':'ghost';$('t-rec').className=t==='rec'?'':'ghost';if(t==='ana')run(anaTab)}
+$('t-ana').onclick=()=>showTab('ana');$('t-rec').onclick=()=>showTab('rec');
+async function anaTab(){
+  const box=$('ana-box'),now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  let f0=(box.dataset.f||(now.getFullYear()+'-01')),f1=box.dataset.t||cur;
+  if(f0>f1)throw new Error('The start month must be before the end month.');
+  const r=await db.rpc('chair_pay_analytics',{p_from:f0+'-01',p_to:f1+'-01'});
+  if(r.error)throw new Error(/does not exist|schema cache/i.test(r.error.message)?'Ask the administrator to run AA-chairman-analytics.sql in Supabase first.':r.error.message);
+  const d=r.data,rows=anaMode==='y'?d.years:d.months,L=rows.map(x=>anaMode==='y'?x.k:MON[+x.k.slice(5,7)-1]+' '+x.k.slice(2,4)),tot=x=>CATS.reduce((a,c)=>a+Number(x[c[0]]),0),
+    ser=CATS.map((c,i)=>({n:c[1],c:AK.col[i],v:rows.map(x=>Number(x[c[0]]))})),T=rows.map(tot),sum=T.reduce((a,b)=>a+b,0),np=rows.reduce((a,x)=>a+Number(x.n),0),
+    bi=T.indexOf(Math.max.apply(null,T.concat([0]))),best=rows.length&&T[bi]>0?L[bi]:'-',
+    byType=CATS.map((c,i)=>({n:c[1],v:rows.reduce((a,x)=>a+Number(x[c[0]]),0),c:AK.col[i]})).filter(x=>x.v>0),
+    meth=(d.methods||[]).map((m,i)=>({n:m.n,v:Number(m.v),c:AK.col[i%5]})),SH=AK.short,
+    K=(l,v,sub,c)=>`<div class="an-k" style="--c:${c}"><small>${l}</small><b>${v}</b><small>${sub}</small></div>`;
+  box.innerHTML=`<div class="an-wrap" id="an-wrap">
+   <div class="an-bar"><h2>Payment analytics</h2><span class="an-note">Approved payments only</span>
+    <form id="f-an"><button type="button" id="m-m" style="${anaMode==='m'?'background:#f5b700;color:#2b2100;border-color:#f5b700':'background:transparent;color:#fff;border-color:#fff'}">Monthly</button><button type="button" id="m-y" style="${anaMode==='y'?'background:#f5b700;color:#2b2100;border-color:#f5b700':'background:transparent;color:#fff;border-color:#fff'}">Yearly</button>
+    ${anaMode==='m'?`<label for="an-f">From</label><input id="an-f" type="month" value="${f0}" max="${cur}"><label for="an-t">To</label><input id="an-t" type="month" value="${f1}" max="${cur}"><button type="submit">Show</button>`:''}</form></div>
+   <div class="an-kpis">${K('Total received',money(sum),anaMode==='y'?'all years':'in this period','#2a9d8f')}${K('Payments',np,'approved','#5b7db1')}${K('Average payment',money(np?Math.round(sum/np):0),'per payment','#8ab17d')}${K(anaMode==='y'?'Best year':'Best month',esc(best),T[bi]>0?money(T[bi]):'','#e9c46a')}${K('Average per '+(anaMode==='y'?'year':'month'),money(rows.length?Math.round(sum/rows.length):0),rows.length+' '+(anaMode==='y'?'year':'month')+(rows.length===1?'':'s'),'#e76f51')}</div>
+   <div class="an-grid">
+    <div class="an-c sp6"><h3>Money received each ${anaMode==='y'?'year':'month'}</h3><div class="an-ch" id="ak1"></div>${AK.legend(ser)}</div>
+    <div class="an-c sp3"><h3>What the money was for</h3><div class="an-ch" id="ak2"></div></div>
+    <div class="an-c sp3"><h3>How it was paid${anaMode==='y'?' <small style="font-weight:400;color:#6b7a72">(Jan to now)</small>':''}</h3><div class="an-ch" id="ak3"></div></div>
+    <div class="an-c sp12"><h3>${anaMode==='y'?'Year by year':'Month by month'} <small style="font-weight:400;color:#6b7a72">(KSh)</small></h3><div class="an-list"><table><thead><tr><th>${anaMode==='y'?'Year':'Month'}</th>${CATS.map(c=>`<th class="n">${c[1]}</th>`).join('')}<th class="n">Total</th><th class="n">Payments</th></tr></thead><tbody>${rows.map((x,i)=>`<tr><td>${esc(L[i])}</td>${CATS.map(c=>`<td class="n">${Number(x[c[0]]).toLocaleString('en-KE')}</td>`).join('')}<td class="n"><b>${T[i].toLocaleString('en-KE')}</b></td><td class="n">${x.n}</td></tr>`).join('')}</tbody></table></div></div>
+   </div></div>`;
+  AK.mount($('an-wrap'),[['ak1',h=>AK.stacked(h,L,ser)],['ak2',h=>AK.donut(h,byType,v=>'KSh '+SH(v))],['ak3',h=>AK.donut(h,meth,v=>'KSh '+SH(v))]]);
+  $('m-m').onclick=()=>{anaMode='m';run(anaTab)};$('m-y').onclick=()=>{anaMode='y';run(anaTab)};
+  const fm=$('f-an');fm.onsubmit=e=>{e.preventDefault();if(anaMode!=='m')return;box.dataset.f=$('an-f').value||f0;box.dataset.t=$('an-t').value||f1;run(anaTab)}}
+
 db.auth.onAuthStateChange((ev,s)=>{if(s&&s.user){if(s.user.id!==uid){uid=s.user.id;setTimeout(start,0)}}else{uid=null;$('app').hidden=true;$('logout').hidden=true;$('refresh').hidden=true;$('f-login').hidden=false}});
 db.auth.getSession().then(({data})=>{if(!data.session)$('f-login').hidden=false});
 async function start(){await run(async()=>{
@@ -66,7 +172,7 @@ async function start(){await run(async()=>{
     if(al.data&&al.data.nextLevel==='aal2'&&al.data.currentLevel!=='aal2'){$('app').hidden=true;$('f-mfa').hidden=false;$('m-code').focus();return}
     const u=(await db.auth.getUser()).data.user;
     $('app').hidden=true;say('This page is only for the chairman. Your account does not have that role. (Signed in as '+(u&&u.email||'?')+'; chairman: '+ok.data+'; administrator: '+allowed+'; page version 3)',true);return}
-  $('app').hidden=false;$('refresh').hidden=false;await load()})}
+  $('app').hidden=false;$('refresh').hidden=false;showTab('ana');await load()})}
 async function load(){
   const[m,c]=await Promise.all([db.rpc('chair_members'),db.rpc('chair_cases')]);if(m.error)throw m.error;if(c.error)throw c.error;
   mem=m.data||[];cases=c.data||[];last=Date.now();draw();drawCases();
