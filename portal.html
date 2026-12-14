@@ -232,7 +232,8 @@ async function start(){await run(async()=>{
   const l=await db.from('memberships').select('*').eq('member_id',me.id).order('created_at',{ascending:false});if(l.error)throw l.error;
   allMs=l.data;ms=l.data.find(x=>x.status==='active')||l.data[0]||null;
   $('auth').hidden=true;$('app').hidden=false;$('logout').hidden=false;
-  await Promise.all([overview(),payments(),cases(),docs(),officials(),help(),account()])})}
+  const SAFE=(n,p,f)=>f().catch(e=>{const el=$(p);if(el)el.innerHTML='<div class="card"><p class="muted">Could not load this page ('+n+'): '+esc(e&&e.message||String(e))+'</p></div>'});
+  await Promise.all([SAFE('overview','p-overview',overview),SAFE('payments','p-payments',payments),SAFE('cases','p-cases',cases),SAFE('docs','p-docs',docs),SAFE('officials','p-officials',officials),SAFE('help','p-help',help),SAFE('account','p-account',account)])})}
 
 async function recentCard(){
   try{if(!me)return '';const r=await db.from('payments').select('paid_on,kind,amount,status,breakdown').eq('member_id',me.id).order('paid_on',{ascending:false}).order('created_at',{ascending:false}).limit(6);
