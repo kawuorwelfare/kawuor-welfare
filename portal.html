@@ -232,7 +232,7 @@ async function start(){await run(async()=>{
   const l=await db.from('memberships').select('*').eq('member_id',me.id).order('created_at',{ascending:false});if(l.error)throw l.error;
   allMs=l.data;ms=l.data.find(x=>x.status==='active')||l.data[0]||null;
   $('auth').hidden=true;$('app').hidden=false;$('logout').hidden=false;
-  const SAFE=(n,p,f)=>f().catch(e=>{const el=$(p);if(el)el.innerHTML='<div class="card"><p class="muted">Could not load this page ('+n+'): '+esc(e&&e.message||String(e))+'</p></div>'});
+  const SAFE=(n,p,f)=>Promise.resolve().then(f).catch(e=>{const el=$(p);if(el)el.innerHTML='<div class="card"><p class="muted">Could not load this page ('+n+'): '+esc(e&&e.message||String(e))+'</p></div>'});
   await Promise.all([SAFE('overview','p-overview',overview),SAFE('payments','p-payments',payments),SAFE('cases','p-cases',cases),SAFE('docs','p-docs',docs),SAFE('officials','p-officials',officials),SAFE('help','p-help',help),SAFE('account','p-account',account)])})}
 
 async function recentCard(){
