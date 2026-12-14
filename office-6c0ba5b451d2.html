@@ -798,8 +798,8 @@ const REP={
   return{cols:[['Date','d'],['Member'],['Number'],['Amount','m'],['Method'],['Code']],rows,totals:['Total',null,null,sum(rows,3),null,null],desc:range(f)}}},
  reinst:{t:'Reinstatement and support payments',u:'From and to dates, member (optional)',run:async f=>{
   const d=await fetchAll(payQ(f,'reinstatement'));
-  const rows=d.map(r=>{const b=r.breakdown||{},g=k=>Number(b[k])||0,it=RIK.reduce((a,[k])=>a+g(k),0);return[r.paid_on,r.who,g('mandatory'),g('arrears'),g('fine'),g('nine'),g('funeral'),g('fresh'),Math.round((Number(r.amount)-it)*100)/100,Number(r.amount),r.method,r.reference||'']});
-  return{cols:[['Date','d'],['Member'],['Mandatory','m'],['Arrears','m'],['Fine','m'],['Upfront months','m'],['Funeral','m'],['Fresh reg.','m'],['Not itemised','m'],['Total received','m'],['Method'],['Code']],rows,totals:['Total',null,sum(rows,2),sum(rows,3),sum(rows,4),sum(rows,5),sum(rows,6),sum(rows,7),sum(rows,8),sum(rows,9),null,null],desc:range(f)}}},
+  const rows=d.map(r=>{const b=r.breakdown||{},g=k=>Number(b[k])||0,it=RIK.reduce((a,[k])=>a+g(k),0),tot=it>0?it:Number(r.amount);return[r.paid_on,r.who,g('mandatory'),g('fine'),g('arrears'),g('nine'),g('funeral'),g('fresh'),Math.round(tot*100)/100,r.method,r.reference||'']});
+  return{cols:[['Date','d'],['Member'],['Mandatory','m'],['Fine','m'],['Arrears','m'],['Upfront months','m'],['Funeral','m'],['Fresh reg.','m'],['Total received','m'],['Method'],['Code']],rows,totals:['Total',null,sum(rows,2),sum(rows,3),sum(rows,4),sum(rows,5),sum(rows,6),sum(rows,7),sum(rows,8),null,null],desc:range(f)+' · The whole amount received is income. Mandatory and fine are income only. Arrears clear earlier months, upfront months pay the coming months, and funeral clears earlier welfare case arrears.'}}},
  special:{t:'Special welfare contributions',u:'From and to dates, member (optional)',run:async f=>{
   const cs=await fetchAll(()=>db.from('v_case_progress').select('id,title').order('id')),cm=Object.fromEntries(cs.map(c=>[c.id,c.title]));
   const rows=(await fetchAll(payQ(f,'special'))).filter(r=>!incType(r)).map(r=>[r.paid_on,r.who,cm[r.case_id]||'General',r.amount,r.method,r.reference]);
