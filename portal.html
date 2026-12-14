@@ -251,6 +251,7 @@ async function overview(){
   const regPaid=(reg.data||[]).reduce((a,x)=>a+Number(x.amount),0),regDue=Number(rate.data?.[0]?.amount||0);
   const rows=mon.data||[];
   const mr=await db.from('contribution_rates').select('amount,effective_from').eq('rate_type','monthly').order('effective_from',{ascending:false});
+  if(mon.error)throw mon.error;if(mr.error)throw mr.error;if(bal.error)throw bal.error;
   h+=`<div class="stats">
    <div class="stat"><small>National ID</small><b>${esc(me.national_id||'Not added yet')}</b></div>
    <div class="stat"><small>Membership number</small><b>${esc(ms.number)}</b></div>
