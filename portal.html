@@ -190,7 +190,7 @@ $('f-login').onsubmit=e=>{e.preventDefault();run(async()=>{
   secLoginGate();lastEmail=who;const{error}=await db.auth.signInWithPassword({email:who,password:$('l-pass').value});if(error&&!/not confirmed/i.test(error.message))secLoginFail();
   const nc=!!(error&&/not confirmed/i.test(error.message));$('resend').hidden=!nc;
   if(nc)throw new Error('Your email is not confirmed yet. Open the confirmation email we sent you and tap its link, or tap "Resend my confirmation email" below. If the link has expired, resend it and use the newest email.');
-  if(error)throw error;secLoginOk()})};
+  if(error)throw error;secLoginOk();$('auth').hidden=true;say('Signing you in…')})};
 $('resend').onclick=()=>run(async()=>{const{error}=await db.auth.resend({type:'signup',email:lastEmail,options:{emailRedirectTo:location.origin+'/portal.html'}});if(error)throw error;say('A new confirmation email has been sent. Open the newest one and tap its link, then log in.')});
 $('f-register').onsubmit=e=>{e.preventDefault();run(async()=>{
   const nm=$('r-name').value.trim().replace(/\s+/g,' '),idv=$('r-id').value.trim(),ph=$('r-phone').value.trim(),em=$('r-email').value.trim(),p1=$('r-pass').value,p2=$('r-pass2').value;
@@ -221,19 +221,21 @@ window.__ev=[];db.auth.onAuthStateChange((ev,session)=>{try{__ev.push(ev+(sessio
   if(session&&session.user){if(session.user.id!==uid)setTimeout(start,0)}
   else{uid=null;showAuth(location.hash==='#register'?'register':'login')}});
 
-async function start(){await run(async()=>{
+async function start(){await start0();if($('app').hidden&&$('auth').hidden&&$('logout').hidden){const m=$('msg').textContent,c=$('msg').className;showAuth('login');if(m){say(m,true)}}}
+async function start0(){await run(async()=>{
   const{data:{user}}=await db.auth.getUser();if(!user){showAuth('login');return}
   uid=user.id;
-  const ro=await db.from('user_roles').select('role').eq('user_id',uid).maybeSingle();
+  const[ro,chq,r]=await Promise.all([db.from('user_roles').select('role').eq('user_id',uid).maybeSingle(),db.rpc('is_chairman'),db.from('members').select('*').eq('user_id',uid).single()]);
   if(ro.data){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This is an administrator account, not a member account. Please use the administrator page you were given.',true);return}
-  const chq=await db.rpc('is_chairman');if(chq.data){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This is the chairman login, not a member login. Please use the chairman page you were given.',true);return}
-  const r=await db.from('members').select('*').eq('user_id',uid).single();if(r.error)throw r.error;me=r.data;
+  if(chq.data){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This is the chairman login, not a member login. Please use the chairman page you were given.',true);return}
+  if(r.error)throw r.error;me=r.data;
   if(me.removed_at){$('auth').hidden=true;$('app').hidden=true;$('logout').hidden=false;say('This account has been closed. Please contact the group.',true);return}
   const l=await db.from('memberships').select('*').eq('member_id',me.id).order('created_at',{ascending:false});if(l.error)throw l.error;
   allMs=l.data;ms=l.data.find(x=>x.status==='active')||l.data[0]||null;
   $('auth').hidden=true;$('app').hidden=false;$('logout').hidden=false;
   const SAFE=(n,p,f)=>Promise.resolve().then(f).catch(e=>{const el=$(p);if(el)el.innerHTML='<div class="card"><p class="muted">Could not load this page ('+n+'): '+esc(e&&e.message||String(e))+'</p></div>'});
-  await Promise.all([SAFE('overview','p-overview',overview),SAFE('payments','p-payments',payments),SAFE('cases','p-cases',cases),SAFE('docs','p-docs',docs),SAFE('officials','p-officials',officials),SAFE('help','p-help',help),SAFE('account','p-account',account)])})}
+  await SAFE('overview','p-overview',overview);say('');
+  [['payments','p-payments',payments],['cases','p-cases',cases],['docs','p-docs',docs],['officials','p-officials',officials],['help','p-help',help],['account','p-account',account]].forEach(x=>SAFE(x[0],x[1],x[2]))})}
 
 async function recentCard(){
   try{if(!me)return '';const r=await db.from('payments').select('paid_on,kind,amount,status,breakdown').eq('member_id',me.id).order('paid_on',{ascending:false}).order('created_at',{ascending:false}).limit(6);
