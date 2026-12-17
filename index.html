@@ -6,54 +6,58 @@
 <title>The Great Kawuor Welfare Group – In Unison We Champion</title>
 <link rel="manifest" href="manifest-portal.json"><meta name="theme-color" content="#14452b"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root{--bg:#f4f8f5;--surface:#fff;--ink:#12281d;--muted:#4a5d52;--brand:#1b5e3a;--brand-ink:#fff;--accent:#d4a017;--line:#d5e2d9;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1f16;--surface:#162b1f;--ink:#e9f2ec;--muted:#a3b8aa;--brand:#5fbf86;--brand-ink:#06190f;--line:#2a4535;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#0f1f16;--surface:#162b1f;--ink:#e9f2ec;--muted:#a3b8aa;--brand:#5fbf86;--brand-ink:#06190f;--line:#2a4535;color-scheme:dark}
+:root{--bg:#f3f8f4;--surface:#fff;--ink:#12281d;--muted:#4a5d52;--brand:#1b5e3a;--brand2:#2f8f5b;--brand-ink:#fff;--accent:#d4a017;--line:#d5e2d9;--soft:#eaf3ed;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1f16;--surface:#162b1f;--ink:#e9f2ec;--muted:#a3b8aa;--brand:#5fbf86;--brand2:#3f9e69;--brand-ink:#06190f;--line:#2a4535;--soft:#1a3226;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1f16;--surface:#162b1f;--ink:#e9f2ec;--muted:#a3b8aa;--brand:#5fbf86;--brand2:#3f9e69;--brand-ink:#06190f;--line:#2a4535;--soft:#1a3226;color-scheme:dark}
 html{scroll-padding-top:5rem;scroll-behavior:smooth}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:1.0625rem;line-height:1.6}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .wrap{max-width:68rem;margin:0 auto;padding:0 1.25rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-top:.7rem;padding-bottom:.7rem;flex-wrap:wrap}
-.logo{display:flex;align-items:center;gap:.7rem;text-decoration:none;font-weight:800;line-height:1.1}
-.logo small{display:block;font-weight:400;font-size:.78rem;color:var(--muted)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.logo-img{height:3.2rem;width:auto;background:#fff;border-radius:.6rem;padding:.15rem .45rem;flex:none;border:1px solid var(--line)}
-nav{display:flex;gap:1rem;flex-wrap:wrap;align-items:center}
+.logo{display:flex;align-items:center;text-decoration:none}
+.logo-img{height:3.2rem;width:auto;background:#fff;border-radius:.6rem;padding:.15rem .45rem;flex:none;border:1px solid var(--line)}
+nav{display:flex;gap:1.1rem;flex-wrap:wrap;align-items:center}
 nav a{text-decoration:none;font-weight:600;color:var(--muted)}
 nav a:hover{color:var(--ink)}
-.btn{display:inline-block;padding:.8rem 1.3rem;border-radius:.6rem;font-weight:700;text-decoration:none;border:2px solid var(--brand);color:var(--ink)}
+.btn{display:inline-block;padding:.8rem 1.5rem;border-radius:.7rem;font-weight:700;text-decoration:none;border:2px solid var(--brand);color:var(--ink);text-align:center}
 .btn.primary,nav a.btn.primary{background:var(--brand);color:var(--brand-ink)}
-nav a.btn{padding:.45rem 1rem;margin:0}
-.hero{padding:3.5rem 0 4rem;display:grid;gap:2rem;grid-template-columns:1.4fr 1fr;align-items:center}
-h1{font-size:clamp(2.3rem,6vw,4.2rem);line-height:1.02;letter-spacing:-.025em;font-weight:800;margin:0 0 1.1rem}
-.motto{font-weight:800;font-size:1.1rem;margin:0 0 1rem;padding-left:.8rem;border-left:5px solid var(--accent)}
-.lede{font-size:1.2rem;color:var(--muted);max-width:36rem;margin:0 0 1.6rem}
-.btns{display:flex;gap:.8rem;flex-wrap:wrap}
-.fees{background:var(--brand);color:var(--brand-ink);border-radius:1.5rem 1.5rem 1.5rem .3rem;padding:1.8rem}
-.fees h2{margin:0 0 1rem;font-size:1.25rem}
-.fees div{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-top:1px solid color-mix(in srgb,var(--brand-ink) 30%,transparent)}
-.fees b{white-space:nowrap}
-section{padding:3.5rem 0;border-top:1px solid var(--line)}
-h2.title{font-size:clamp(1.7rem,4vw,2.4rem);letter-spacing:-.02em;margin:0 0 .6rem;line-height:1.15}
-.sub{color:var(--muted);max-width:40rem;margin:0 0 2rem}
-.grid{display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
-.item{border-left:4px solid var(--accent);padding:.2rem 0 .2rem 1rem}
-.item h3{margin:0 0 .3rem;font-size:1.15rem}
-.item p{margin:0;color:var(--muted)}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:1rem;padding:1.5rem}
-.panel h3{margin:0 0 .5rem}
-.panel p{margin:.4rem 0}
-.two{display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))}
-.note{color:var(--muted);font-size:.95rem}
-table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:1rem;overflow:hidden}
-td,th{padding:.8rem 1rem;text-align:left;border-bottom:1px solid var(--line)}
-th{font-weight:700}
-td:last-child,th:last-child{text-align:right;white-space:nowrap}
-.scroll{overflow-x:auto}
-footer{padding:2rem 0 3rem;border-top:1px solid var(--line);color:var(--muted);font-size:.95rem}
-@media (max-width:760px){.hero{grid-template-columns:1fr;padding-top:2rem}}
+nav a.btn{padding:.45rem 1.05rem;margin:0;color:var(--ink)}
+nav a.btn.primary{color:var(--brand-ink)}
+.hero{text-align:center;padding:4rem 0 4.2rem;background:radial-gradient(60rem 22rem at 50% -8rem,color-mix(in srgb,var(--brand2) 22%,transparent),transparent)}
+.hero .badge{display:inline-block;font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--brand);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:.3rem .9rem;margin-bottom:1.1rem}
+h1{font-size:clamp(2.3rem,6vw,4rem);line-height:1.04;letter-spacing:-.025em;font-weight:800;margin:0 auto 1rem;max-width:16ch}
+.motto{font-weight:800;font-size:1.15rem;margin:0 0 1.2rem;color:var(--brand)}
+.motto:before,.motto:after{content:"";display:inline-block;width:2.2rem;height:3px;background:var(--accent);vertical-align:middle;margin:0 .7rem;border-radius:2px}
+.lede{font-size:1.18rem;color:var(--muted);max-width:40rem;margin:0 auto 1.8rem}
+.btns{display:flex;gap:.8rem;flex-wrap:wrap;justify-content:center}
+section{padding:3.6rem 0;border-top:1px solid var(--line)}
+section.alt{background:color-mix(in srgb,var(--soft) 55%,transparent)}
+.eyebrow{display:block;text-align:center;font-size:.8rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--brand);margin:0 0 .4rem}
+h2.title{text-align:center;font-size:clamp(1.7rem,4vw,2.3rem);letter-spacing:-.02em;margin:0 0 .6rem;line-height:1.15}
+.sub{color:var(--muted);max-width:42rem;margin:0 auto 2.2rem;text-align:center}
+.grid{display:grid;gap:1.1rem;grid-template-columns:repeat(3,1fr)}
+.grid.four{grid-template-columns:repeat(4,1fr)}
+.grid.two{grid-template-columns:repeat(2,1fr)}
+.card{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:1rem;padding:1.3rem 1.3rem 1.4rem;display:flex;flex-direction:column;gap:.35rem}
+.card h3{margin:0;font-size:1.12rem}
+.card p{margin:0;color:var(--muted)}
+.card .no{font-size:.8rem;font-weight:800;letter-spacing:.1em;color:var(--brand)}
+.card.big{border-top-color:var(--brand)}
+.card.big h3{font-size:1.25rem}
+.fee{align-items:center;text-align:center;border-top-color:var(--brand)}
+.fee .amt{font-size:1.9rem;font-weight:800;color:var(--brand);line-height:1.1}
+.fee .lbl{font-weight:600}
+.fee .nt{font-size:.88rem;color:var(--muted)}
+.strip{margin-top:1.1rem;text-align:center;background:var(--brand);color:var(--brand-ink);border-radius:1rem;padding:1rem 1.2rem;font-weight:600}
+.steps .card{border-top-color:var(--brand)}
+.contact a{font-weight:700;color:var(--brand);text-decoration:none;font-size:1.15rem}
+footer{padding:2rem 0 3rem;border-top:1px solid var(--line);color:var(--muted);font-size:.95rem;text-align:center}
+@media (max-width:900px){.grid,.grid.four{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.grid,.grid.four,.grid.two{grid-template-columns:1fr}.hero{padding:2.6rem 0 3rem}.motto:before,.motto:after{width:1rem;margin:0 .4rem}header.top .wrap{justify-content:center}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,620;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -66,103 +70,92 @@ footer{padding:2rem 0 3rem;border-top:1px solid var(--line);color:var(--muted);f
     <span class="sr">The Great Kawuor Welfare Group</span>
   </a>
   <nav aria-label="Main">
-    <a href="#about">About</a><a href="#mission">Mission</a><a href="#membership">Membership</a><a href="#contact">Contact</a>
+    <a href="#about">About</a><a href="#values">Values</a><a href="#objectives">Objectives</a><a href="#membership">Membership</a><a href="#contact">Contact</a>
     <a class="btn" href="portal.html">Login</a><a class="btn primary" href="portal.html#register">Register</a>
   </nav>
 </div></header>
 
-<main id="top"><div class="wrap">
-  <div class="hero">
-    <div>
-      <h1>The Great Kawuor Welfare Group</h1>
-      <p class="motto">“In unison we champion”</p>
-      <p class="lede">The Great Kawuor Welfare Group brings the descendants and members of the Kawuor lineage together to support one another through bereavement, illness and hardship, and to build a stronger future.</p>
-      <div class="btns"><a class="btn primary" href="portal.html#register">Register as a member</a><a class="btn" href="#about">Learn about us</a></div>
-    </div>
-    <aside class="fees" aria-label="Contributions at a glance">
-      <h2>Contributions at a glance</h2>
-      <div><span>Registration (one time)</span><b>KSh 500</b></div>
-      <div><span>Monthly welfare</span><b>KSh 200</b></div>
-      <div><span>Bereavement: parent or elder</span><b>KSh 1,500</b></div>
-      <div><span>Bereavement: child</span><b>KSh 1,000</b></div>
-    </aside>
-  </div>
+<main id="top">
+  <div class="hero"><div class="wrap">
+    <span class="badge">One lineage, one family</span>
+    <h1>The Great Kawuor Welfare Group</h1>
+    <p class="motto">“In unison we champion”</p>
+    <p class="lede">The Great Kawuor Welfare Group brings the descendants and members of the Kawuor lineage together to support one another through bereavement, illness and hardship, and to build a stronger future.</p>
+    <div class="btns"><a class="btn primary" href="portal.html#register">Register as a member</a><a class="btn" href="portal.html">Member login</a></div>
+  </div></div>
 
-  <section id="about">
+  <section id="about" class="alt"><div class="wrap">
+    <span class="eyebrow">Who we are</span>
     <h2 class="title">About us</h2>
-    <p class="sub">We are members of one lineage who recognise our shared ancestry and our duty to look after each other. The group is run through structured organisation, transparency, accountability and discipline, so that welfare support is fair and lasts for future generations.</p>
-    <div class="grid">
-      <div class="item"><h3>Run by members</h3><p>An elected Executive Committee leads the group and answers to members in General Meetings.</p></div>
-      <div class="item"><h3>Open records</h3><p>Members have access to financial and administrative information.</p></div>
-      <div class="item"><h3>Fair to all</h3><p>Every member is treated impartially and with respect.</p></div>
+    <p class="sub">We are members of one lineage who recognise our shared ancestry and our duty to look after each other. The group is run through structured organisation, transparency, accountability and discipline, so that welfare support is fair and lasts for future generations. An elected Executive Committee leads the group and answers to members in General Meetings.</p>
+    <div class="grid two">
+      <div class="card big"><span class="no">VISION</span><h3>A united, resilient community</h3><p>To establish a united, financially resilient and socially supportive Kawuor community where every member enjoys dignity, solidarity and structured welfare support.</p></div>
+      <div class="card big"><span class="no">MISSION</span><h3>Structured welfare assistance</h3><p>To promote unity and structured welfare assistance through transparent governance, disciplined financial management and responsible leadership.</p></div>
     </div>
-  </section>
+  </div></section>
 
-  <section id="mission">
-    <h2 class="title">Vision, mission and values</h2>
-    <div class="two">
-      <div class="panel"><h3>Vision</h3><p>To establish a united, financially resilient and socially supportive Kawuor community where every member enjoys dignity, solidarity and structured welfare support.</p></div>
-      <div class="panel"><h3>Mission</h3><p>To promote unity and structured welfare assistance through transparent governance, disciplined financial management and responsible leadership.</p></div>
-    </div>
-    <h3 style="margin:2rem 0 1rem">Our values</h3>
+  <section id="values"><div class="wrap">
+    <span class="eyebrow">What guides us</span>
+    <h2 class="title">Our values</h2>
+    <p class="sub">The principles behind every decision the group makes.</p>
     <div class="grid">
-      <div class="item"><h3>Unity</h3><p>Collective responsibility and solidarity.</p></div>
-      <div class="item"><h3>Integrity</h3><p>Honesty in leadership and financial management.</p></div>
-      <div class="item"><h3>Transparency</h3><p>Open access to financial and administrative information.</p></div>
-      <div class="item"><h3>Accountability</h3><p>Leaders are answerable to members.</p></div>
-      <div class="item"><h3>Equity</h3><p>Fair and impartial treatment of all members.</p></div>
-      <div class="item"><h3>Respect</h3><p>Mutual dignity and cultural recognition.</p></div>
+<div class="card"><h3>Unity</h3><p>Collective responsibility and solidarity.</p></div>
+<div class="card"><h3>Integrity</h3><p>Honesty in leadership and financial management.</p></div>
+<div class="card"><h3>Transparency</h3><p>Open access to financial and administrative information.</p></div>
+<div class="card"><h3>Accountability</h3><p>Leaders are answerable to members.</p></div>
+<div class="card"><h3>Equity</h3><p>Fair and impartial treatment of all members.</p></div>
+<div class="card"><h3>Respect</h3><p>Mutual dignity and cultural recognition.</p></div>
     </div>
-  </section>
+  </div></section>
 
-  <section id="objectives">
+  <section id="objectives" class="alt"><div class="wrap">
+    <span class="eyebrow">What we do</span>
     <h2 class="title">Our objectives</h2>
     <p class="sub">What the group exists to do.</p>
     <div class="grid">
-      <div class="item"><h3>Bereavement support</h3><p>Financial, logistical and moral support when a member or eligible dependant dies.</p></div>
-      <div class="item"><h3>Medical assistance</h3><p>Help for members facing verified medical emergencies that need financial intervention.</p></div>
-      <div class="item"><h3>Educational support</h3><p>Limited help with school fees where genuine hardship is shown.</p></div>
-      <div class="item"><h3>Social solidarity</h3><p>Strengthening kinship ties and resolving disputes amicably.</p></div>
-      <div class="item"><h3>Economic empowerment</h3><p>Income-generating activities, investments and savings schemes.</p></div>
-      <div class="item"><h3>Emergency preparedness</h3><p>An emergency reserve fund for urgent and unforeseen needs.</p></div>
+<div class="card"><h3>Bereavement support</h3><p>Financial, logistical and moral support when a member or eligible dependant dies.</p></div>
+<div class="card"><h3>Medical assistance</h3><p>Help for members facing verified medical emergencies that need financial intervention.</p></div>
+<div class="card"><h3>Educational support</h3><p>Limited help with school fees where genuine hardship is shown.</p></div>
+<div class="card"><h3>Social solidarity</h3><p>Strengthening kinship ties and resolving disputes amicably.</p></div>
+<div class="card"><h3>Economic empowerment</h3><p>Income-generating activities, investments and savings schemes.</p></div>
+<div class="card"><h3>Emergency preparedness</h3><p>An emergency reserve fund for urgent and unforeseen needs.</p></div>
     </div>
-  </section>
+  </div></section>
 
-  <section id="membership">
+  <section id="membership"><div class="wrap">
+    <span class="eyebrow">Join us</span>
     <h2 class="title">Membership and contributions</h2>
-    <p class="sub">Members pay a one-time registration fee and a monthly welfare contribution. When a death occurs, members make a special bereavement contribution. Non-members who wish to help may give any amount they choose.</p>
-    <div class="scroll"><table>
-      <thead><tr><th>Contribution</th><th>Amount</th></tr></thead>
-      <tbody>
-        <tr><td>One-time registration fee</td><td>KSh 500</td></tr>
-        <tr><td>Monthly welfare contribution</td><td>KSh 200</td></tr>
-        <tr><td>Bereavement: elderly member or member’s parent</td><td>KSh 1,500</td></tr>
-        <tr><td>Bereavement: member’s child</td><td>KSh 1,000</td></tr>
-        <tr><td>Non-member contribution</td><td>Voluntary</td></tr>
-      </tbody>
-    </table></div>
-    <div class="two" style="margin-top:1.25rem">
-      <div class="panel"><h3>Staying active</h3><p>Six consecutive months without payment results in deregistration. A member who falls behind can register again and keeps their account and history, with a new re-registration membership number.</p></div>
-      <div class="panel"><h3>Membership numbers</h3><p>Original members are numbered KA001, KA002 and so on. Re-registered members are numbered KARE001, KARE002 and so on.</p></div>
+    <p class="sub">Members pay a one-time registration fee and a monthly welfare contribution. When a death occurs, members make a special bereavement contribution.</p>
+    <div class="grid four">
+<div class="card fee"><div class="amt">KSh 500</div><div class="lbl">Registration</div><div class="nt">One time</div></div>
+<div class="card fee"><div class="amt">KSh 200</div><div class="lbl">Monthly welfare</div><div class="nt">Every month</div></div>
+<div class="card fee"><div class="amt">KSh 1,500</div><div class="lbl">Bereavement</div><div class="nt">Member, parent or elder</div></div>
+<div class="card fee"><div class="amt">KSh 1,000</div><div class="lbl">Bereavement</div><div class="nt">Member’s child</div></div>
     </div>
-  </section>
+    <div class="strip">Non-members who wish to help may give any amount they choose.</div>
+    <div class="grid two" style="margin-top:1.1rem">
+      <div class="card"><h3>Staying active</h3><p>Six consecutive months without payment results in deregistration. A member who falls behind can register again and keeps their account and history, with a new re-registration membership number.</p></div>
+      <div class="card"><h3>Membership numbers</h3><p>Original members are numbered KA001, KA002 and so on. Re-registered members are numbered KARE001, KARE002 and so on.</p></div>
+    </div>
+    <h3 style="text-align:center;margin:2.6rem 0 1.1rem;font-size:1.35rem">How to join</h3>
+    <div class="grid steps">
+<div class="card"><span class="no">STEP 1</span><h3>Register</h3><p>Create an account on the portal.</p></div>
+<div class="card"><span class="no">STEP 2</span><h3>Get confirmed</h3><p>An administrator confirms your membership and gives you your membership number.</p></div>
+<div class="card"><span class="no">STEP 3</span><h3>Log in</h3><p>See your contributions, welfare cases, announcements and documents.</p></div>
+    </div>
+    <div class="btns" style="margin-top:1.6rem"><a class="btn primary" href="portal.html#register">Register</a><a class="btn" href="portal.html">Member login</a></div>
+  </div></section>
 
-  <section id="portal">
-    <h2 class="title">Register or log in</h2>
-    <p class="sub">Create an account to join. An administrator confirms your membership and gives you your membership number. Members then log in to see their contributions, welfare cases, announcements and documents.</p>
-    <div class="btns"><a class="btn primary" href="portal.html#register">Register</a><a class="btn" href="portal.html">Member login</a></div>
-    <p class="note" style="margin-top:1rem">You can also call or email us below.</p>
-  </section>
-
-  <section id="contact">
+  <section id="contact" class="alt"><div class="wrap">
+    <span class="eyebrow">Get in touch</span>
     <h2 class="title">Contact us</h2>
-    <p class="sub">Questions about membership or welfare support? Get in touch.</p>
-    <div class="two">
-      <div class="panel"><h3>Phone</h3><p><a href="tel:+254707450626">0707 450 626</a></p></div>
-      <div class="panel"><h3>Email</h3><p><a href="mailto:kawuorwelfare@gmail.com">kawuorwelfare@gmail.com</a></p></div>
+    <p class="sub">Questions about membership or welfare support? Call or email us.</p>
+    <div class="grid two contact">
+      <div class="card fee"><h3>Phone</h3><a href="tel:+254707450626">0707 450 626</a></div>
+      <div class="card fee"><h3>Email</h3><a href="mailto:kawuorwelfare@gmail.com">kawuorwelfare@gmail.com</a></div>
     </div>
-  </section>
-</div></main>
+  </div></section>
+</main>
 
 <footer><div class="wrap">© The Great Kawuor Welfare Group. In unison we champion.</div></footer>
 <!-- Kawuor Welfare Assistant (Botpress chat bubble) -->
