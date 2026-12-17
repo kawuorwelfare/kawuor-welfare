@@ -219,7 +219,7 @@ async function start(){await run(async()=>{
   await mfaGate();
   $('f-login').hidden=true;$('app').hidden=false;$('logout').hidden=false;started=true;
   await refresh()})}
-async function refresh(){try{const q=await db.from('welfare_cases').select('case_date').eq('case_type','bereavement').ilike('title','%susan%amuom%').order('case_date').limit(1);if(q.data&&q.data[0])CASE_FROM=String(q.data[0].case_date).slice(0,10)}catch(e){}
+async function refresh(){try{const q=await db.from('welfare_cases').select('case_date').eq('case_type','bereavement').ilike('beneficiary_name','%amuom%').order('case_date').limit(1);if(q.data&&q.data[0])CASE_FROM=String(q.data[0].case_date).slice(0,10)}catch(e){}
   await loadChair();await membersTab();await Promise.all([dash(),payTab(),watch(),casesTab(),eligTab(),expTab(),annTab(),hlpTab(),repTab(),setTab(),docTab(),audTab(),oiTab(),ofTab(),clkTab(),chTab()])}
 
 async function dash(){
@@ -562,7 +562,7 @@ function docShell(title,body){const logo=document.querySelector('.logo-img');
   return `<div style="max-width:44rem;margin:0 auto;padding:1rem;font-family:system-ui,sans-serif;font-size:.95rem"><p style="text-align:right;margin:0 0 .6rem"><b>Date printed:</b> ${fdate(today())}</p><div style="text-align:center">${logo?`<img src="${logo.src}" style="height:4rem;display:block;margin:0 auto" alt="">`:''}<h2 style="margin:.4rem 0">The Great Kawuor Welfare Group</h2><h3 style="margin:0 0 1rem">${esc(title)}</h3></div>${body}<div style="margin-top:2rem;border-top:1px solid #000;padding-top:.4rem">${signHtml()}</div></div>`}
 const TBL=(head,rows,foot)=>`<table style="width:100%;border-collapse:collapse;margin:.6rem 0"><thead><tr>${head.map((h,i)=>`<th style="text-align:${i===head.length-1?'right':'left'};border-bottom:2px solid #000;padding:.25rem .3rem">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td style="padding:.25rem .3rem;border-bottom:1px solid #ccc;${i===r.length-1?'text-align:right;white-space:nowrap':''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map((v,i)=>`<td style="padding:.35rem .3rem;font-weight:700;border-top:2px solid #000;${i===foot.length-1?'text-align:right;white-space:nowrap':''}">${esc(v)}</td>`).join('')}</tr></tfoot>`:''}</table>`;
 /* Eligibility and invoice rules */
-let CASE_FROM='2025-11-19';
+let CASE_FROM='2026-11-19';
 const isMand=(c,CX)=>CX[c.id]&&CX[c.id].mandatory!=null?!!CX[c.id].mandatory:c.case_type==='bereavement',tgtOf=(c,CX)=>CX[c.id]&&Number(CX[c.id].target_per_member)>0?Number(CX[c.id].target_per_member):0;
 const REG_FROM='2025-01-01',SHORT_LIMIT=3,FULL_FROM=7,LONG_MANDATORY=2500,FULL_UPFRONT=9,NEW_DEFAULT_FROM='2026-07-01',SEC_KEPT_MONTHS=2;
 const isoLocal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
