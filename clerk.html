@@ -175,7 +175,7 @@ function shTot(){payMeth($('sh-m'),payMode(SH.map(l=>l.k)));const sum=SH.reduce(
 function shDraw(){const co='<option value="">Other contribution (no case)</option>'+cases.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} · Beneficiary: ${esc(x.beneficiary_name)}</option>`).join('');
   $('sh-l').innerHTML=SH.map((l,i)=>`<div style="border-top:1px solid var(--line);margin-top:.6rem;padding-top:.3rem"><label>Member</label><select data-f="m" data-i="${i}">${memOpts()}</select>
   <label>For</label><select data-f="k" data-i="${i}"><option value="monthly">Monthly contribution</option><option value="registration">Registration fee</option><option value="special">Welfare case or other</option></select>
-  <div data-yr="${i}"${l.k==='monthly'?'':' hidden'}><label>Year</label><input data-f="y" data-i="${i}" type="number" min="2000" max="2100"></div>
+  <div data-yr="${i}" style="display:none"><label>Year</label><input data-f="y" data-i="${i}" type="number" min="2000" max="2100"></div>
   <div data-cs="${i}"${l.k==='special'?'':' hidden'}><label>Welfare case</label><select data-f="c" data-i="${i}">${co}</select></div>
   <label>Amount (KSh)</label><input data-f="a" data-i="${i}" type="number" min="1" step="1" inputmode="numeric">
   <p><button type="button" class="ghost" data-rm="${i}">Remove this line</button></p></div>`).join('');
