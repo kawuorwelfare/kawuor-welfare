@@ -1271,14 +1271,14 @@ async function chTab(){
   const r=await db.rpc('admin_chairmen');
   if(r.error){$('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p class="muted">Run T-chairman.sql in Supabase first, then reload. (${esc(r.error.message)})</p></div>`;return}
   const list=r.data||[],x=editCh||{},link=location.origin+location.pathname.replace(/[^/]*$/,'')+'chairman.html';
-  $('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p class="muted">View-only login for the chairman. It is separate from any member login.</p>
+  $('p-ch').innerHTML=`<div class="card"><h2>Chairman</h2><p class="muted">View-only login for the chairman. It is separate from any member login, so it needs its own email and password.</p>
    <p><a href="chairman.html" target="_blank" rel="noopener"><button type="button">Open chairman page</button></a> <span class="muted">${esc(link)}</span> <button type="button" class="sm ghost" id="ch-copy">Copy link</button></p></div>
    <div class="card"><h2>${x.user_id?'Edit chairman':'Add the chairman'}</h2><form id="f-ch"><div class="grid2">
    <div><label for="ch-n">Full name</label><input id="ch-n" value="${esc(x.full_name)}" required></div>
    <div><label for="ch-e">Email (the login)</label><input id="ch-e" type="email" value="${esc(x.email)}" required></div>
    ${x.user_id?`<div><label for="ch-a">Access</label><select id="ch-a"><option value="1"${x.active?' selected':''}>Active</option><option value="0"${x.active?'':' selected'}>Switched off</option></select></div>`:`<div><label for="ch-p">Password (at least 8 characters)</label><input id="ch-p" type="text" minlength="8" autocomplete="off"></div>`}
    </div><button type="submit">${x.user_id?'Save changes':'Add chairman'}</button>${x.user_id?' <button type="button" id="ch-x" class="ghost">Cancel</button>':''}</form>
-   ${x.user_id?'':'<p class="muted">If the email already has a login (for example a member), they are made the chairman and their password is not changed.</p>'}</div>
+   ${x.user_id?'':'<p class="muted">Use an email that is not used for a member login. The chairman gets his own password.</p>'}</div>
    <div class="card"><h2>Chairman</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Last login</th><th></th></tr></thead><tbody>${list.map(c=>`<tr><td>${esc(c.full_name)}${c.is_member?' <span class="muted">(member)</span>':''}</td><td>${esc(c.email)}</td><td>${c.active?'Active':'Switched off'}</td><td>${c.last_sign_in?fdate(c.last_sign_in.slice(0,10)):'Never'}</td>
    <td><button class="sm ghost" data-che="${c.user_id}">Edit</button> <button class="sm ghost" data-chp="${c.user_id}">Reset password</button> <button class="sm danger" data-chd="${c.user_id}">Remove role</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No chairman yet.</td></tr>'}</tbody></table></div></div>`;
   $('ch-copy').onclick=()=>navigator.clipboard.writeText(link).then(()=>say('Link copied.'),()=>say(link));
